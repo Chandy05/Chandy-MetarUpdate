@@ -895,7 +895,7 @@ input.atc-time24.invalid { border-color: #e53e3e !important; }
             <img src="logo_main.png?v=2" alt="RTAF Logo" class="main-logo" onerror="this.style.display='none'">
             <div class="header-titles-block" style="justify-content: center;">
                 <div class="station-title">
-                    CHANDY ATC BRIEFING : 
+                    <span id="header-mode-title">CHANDY METAR</span>&nbsp;:&nbsp;
                     <select id="station-select" class="station-dropdown no-capture" data-html2canvas-ignore="true">
                         <optgroup label="สถานีกองข่าวอากาศ ทอ.">
                             <option value="VTDB">VTDB (SURATTHANI)</option>
@@ -1239,6 +1239,8 @@ input.atc-time24.invalid { border-color: #e53e3e !important; }
 
         function setWxMode(mode) {
             currentWxMode = mode;
+            const headerModeTitle = document.getElementById('header-mode-title');
+            if (headerModeTitle) headerModeTitle.textContent = (mode === 'TAF') ? 'CHANDY TAF' : 'CHANDY METAR';
             document.getElementById('btn-mode-metar').classList.toggle('active', mode === 'METAR');
             document.getElementById('btn-mode-taf').classList.toggle('active', mode === 'TAF');
             
@@ -4141,8 +4143,9 @@ async function generateBriefingImage() {
         bigTextStyles.innerHTML = `
           ${extraTafStyles}
           .main-logo { height: 95px !important; min-height: 95px !important; }
-          .station-title { font-size: 46px !important; }
-          .chdy-icon { height: 42px !important; min-height: 42px !important; margin-left: 10px !important; }
+          .station-title { font-size: 40px !important; }
+          .chdy-icon { display: none !important; }
+          .conditions-panel .panel-title { font-size: 28px !important; padding: 0 10px !important; }
           .clock-box { font-size: 26px !important; padding: 6px 15px !important; }
           .clock-box div:first-child { font-size: 14px !important; }
           .raw-metar-box { font-size: 32px !important; padding: 15px 25px !important; }
@@ -4180,7 +4183,7 @@ async function generateBriefingImage() {
             const span = doc.createElement('span');
             span.textContent = txt;
             span.style.color = '#ffffff'; 
-            span.style.fontSize = '50px';
+            span.style.fontSize = '42px';
             span.style.fontWeight = 'bold';
             span.style.marginLeft = '10px';
             selectEl.parentNode.insertBefore(span, selectEl);
