@@ -1534,7 +1534,8 @@ function renderTafTimeline(tafRaw) {
                     if(!cFEW) cFEW="----"; if(!cSCT) cSCT="----"; if(!cBKN) cBKN="----"; if(!cOVC) cOVC="----";
                 } else if (block.includes('CAVOK')) {
                     cFEW="CAVOK"; cSCT="CAVOK"; cBKN="CAVOK"; cOVC="CAVOK"; vStr="CAVOK"; wxStr="CAVOK";
-                } else if (block.includes('NSW')) {
+                }
+                if (/\bNSW\b/.test(block)) {
                     wxStr = `<span style="color:#00cc66;">ไม่มีเหตุการณ์สำคัญ (NSW)</span>`;
                 }
 
@@ -2187,7 +2188,7 @@ function renderTafTimeline(tafRaw) {
             // 1. กรณีตรวจพบฝนหนัก/เมฆก่อตัวสูงจากเรดาร์ (แม้จะอยู่ไกล > 20 NM) หรือโมเดลชี้ว่ามีพายุรุนแรง
             if (rdrInten >= 3 || (rdrInten === 2 && (rdrCov >= 3.0 || (rdrDist !== null && rdrDist > 15))) || (rain >= 2.5 && (cape >= 1000 || gust >= 25)) || cape >= 1500) {
                 steeringWind = getMeanSteeringWind([5000, 7000, 10000, 15000]);
-                altLabel = '5K-15K MEAN';
+                altLabel = '5-15K';
                 if (!steeringWind && typeof uwState !== 'undefined' && uwState.rows) {
                     steeringWind = uwState.rows.find(r => r.ft === 10000 || r.hdr === '10K');
                     altLabel = '10K';
@@ -2196,7 +2197,7 @@ function renderTafTimeline(tafRaw) {
             // 2. กรณีตรวจพบฝนปานกลางจากเรดาร์ หรือโมเดลให้ฝน >= 1.0 mm
             else if (rdrInten === 2 || (rdrDist !== null && rdrDist > 20 && rdrInten >= 1) || rain >= 1.0 || cape >= 800) {
                 steeringWind = getMeanSteeringWind([5000, 7000, 10000]);
-                altLabel = '5K-10K MEAN';
+                altLabel = '5-10K';
                 if (!steeringWind && typeof uwState !== 'undefined' && uwState.rows) {
                     steeringWind = uwState.rows.find(r => r.ft === 7000 || r.hdr === '7K') || uwState.rows.find(r => r.ft === 10000 || r.hdr === '10K');
                     altLabel = '7K';
@@ -2225,25 +2226,28 @@ function renderTafTimeline(tafRaw) {
 
             const destPos = getDestinationLatLng(target.lat, target.lon, w5k.dir, 20);
             const directionRad = w5k.dir * Math.PI / 180;
-            const labelX = 45 + Math.sin(directionRad) * 36;
-            const labelY = 45 - Math.cos(directionRad) * 36;
+            // วางตัวเลขเยื้องออกไปด้านหางลูกศร (นอกวงแหวน 20 NM) เพื่อไม่ให้ทับลูกศรและไม่ใช้แพดบังแผนที่
+            const labelX = 65 + Math.sin(directionRad) * 38;
+            const labelY = 65 - Math.cos(directionRad) * 38;
+            const outlineShadow = '-1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000, 0 0 5px #000';
             const icon = L.divIcon({
                 className: '',
                 html: `
-                    <div style="position:relative;width:110px;height:110px;pointer-events:none;">
-                        <div style="position:absolute;left:50%;top:50%;width:38px;height:38px;border-radius:50%;background:rgba(10,15,24,0.82);border:2px solid #f39c12;transform:translate(-50%,-50%) rotate(${w5k.dir}deg);display:flex;align-items:center;justify-content:center;">
-                            <svg width="26" height="26" viewBox="0 0 24 24">
-                                <path d="M12 2L12 22M12 22L5 15M12 22L19 15" stroke="#f39c12" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                    <div style="position:relative;width:130px;height:130px;pointer-events:none;">
+                        <div style="position:absolute;left:65px;top:65px;transform:translate(-50%,-50%) rotate(${w5k.dir}deg);display:flex;align-items:center;justify-content:center;">
+                            <svg width="36" height="36" viewBox="0 0 24 24">
+                                <path d="M12 2L12 21M12 21L5.5 14.5M12 21L18.5 14.5" stroke="#000000" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                                <path d="M12 2L12 21M12 21L5.5 14.5M12 21L18.5 14.5" stroke="#ffd166" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
                             </svg>
                         </div>
-                        <div style="position:absolute;left:${labelX + 10}px;top:${labelY + 10}px;transform:translate(-50%,-50%);background:rgba(10,15,24,0.9);border:1.5px solid #f39c12;border-radius:5px;padding:3px 7px;color:#f39c12;font-weight:bold;font-size:13px;white-space:nowrap;display:flex;flex-direction:column;align-items:center;line-height:1.2;">
-                            <span>${w5k.spd} KT</span>
-                            <span style="font-size:10px; color:#00ffcc;">${altLabel} STEERING</span>
+                        <div style="position:absolute;left:${labelX}px;top:${labelY}px;transform:translate(-50%,-50%);font-family:'Consolas',sans-serif;font-weight:bold;white-space:nowrap;display:flex;flex-direction:column;align-items:center;line-height:1.15;text-shadow:${outlineShadow};">
+                            <span style="color:#ffd166;font-size:15px;">${w5k.spd} KT</span>
+                            <span style="color:#00ffcc;font-size:12px;">${altLabel}</span>
                         </div>
                     </div>
                 `,
-                iconSize: [110, 110],
-                iconAnchor: [55, 55]
+                iconSize: [130, 130],
+                iconAnchor: [65, 65]
             });
 
             if (!tafWindArrow) {
@@ -2502,12 +2506,12 @@ function renderTafTimeline(tafRaw) {
             let rulerActivePoint = null;
             let rulerButton = null;
             
-            tafMap = L.map('taf-leaflet-map', {zoomControl: false, preferCanvas: true}).setView([_t0.lat, _t0.lon], 8);
+            tafMap = L.map('taf-leaflet-map', {zoomControl: false, preferCanvas: true, zoomSnap: 0.5}).setView([_t0.lat, _t0.lon], 9.5);
             L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
                 maxZoom: 18, maxNativeZoom: 17, crossOrigin: 'anonymous', attribution: ''
             }).addTo(tafMap);
-            L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png', {
-                maxZoom: 18, crossOrigin: 'anonymous', attribution: ''
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 18, maxNativeZoom: 17, crossOrigin: 'anonymous', attribution: ''
             }).addTo(tafMap);
             tafMarker = L.marker([_t0.lat, _t0.lon]).addTo(tafMap);
             // ===== 3-LEVEL RADAR RINGS (5, 10, 20 NM) =====
@@ -2728,7 +2732,7 @@ function renderTafTimeline(tafRaw) {
                 document.getElementById('taf-coord-input').value = `${UW_COORDS[stn].lat.toFixed(5)}, ${UW_COORDS[stn].lon.toFixed(5)}`;
                 if(tafMap) {
                   var _t = getTarget();
-                  tafMap.setView([_t.lat, _t.lon], 8); tafMarker.setLatLng([_t.lat, _t.lon]);
+                  tafMap.setView([_t.lat, _t.lon], 9.5); tafMarker.setLatLng([_t.lat, _t.lon]);
                   if(tafRadiusCircle) tafRadiusCircle.setLatLng([_t.lat, _t.lon]);
                 }
                 clearTafLocationStatus();
@@ -4255,6 +4259,9 @@ async function generateBriefingImage() {
               #box3-taf > .radar-header { display: none !important; }
               #ai-report-content { padding: 18px 22px !important; font-size: 18px !important; text-align: left !important; }
               #ai-report-content * { font-family: 'Consolas', 'IBM Plex Sans Thai', sans-serif !important; }
+              #ai-report-content > div > div:nth-child(1) { font-size: 24px !important; padding-bottom: 10px !important; }
+              #ai-report-content > div > div:nth-child(2) { padding: 12px 16px !important; }
+              #ai-report-content > div > div:nth-child(2) div { font-size: 17px !important; line-height: 1.5 !important; }
               .atc-sec-head { font-size: 20px !important; margin: 10px 0 12px 0 !important; color: #f39c12 !important; }
               .ai-event-card { margin-bottom: 18px !important; }
               .ai-event-head { font-size: 21px !important; padding: 12px 18px !important; }
