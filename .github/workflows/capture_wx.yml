@@ -25,6 +25,8 @@ jobs:
           npx playwright install chromium
 
       - name: Capture METAR & TAF Cards
+        env:
+          TZ: Asia/Bangkok
         run: |
           cat << 'EOF' > run_capture.js
           const { chromium } = require('playwright');
@@ -33,7 +35,10 @@ jobs:
           (async () => {
             fs.mkdirSync('wx_out', { recursive: true });
             const browser = await chromium.launch({ headless: true });
-            const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+            const page = await browser.newPage({
+              viewport: { width: 1920, height: 1080 },
+              timezoneId: 'Asia/Bangkok'
+            });
 
             const readCardB64 = async (index) => {
               return await page.evaluate(async (idx) => {
