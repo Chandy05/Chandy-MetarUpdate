@@ -3906,9 +3906,13 @@ function renderTafTimeline(tafRaw) {
             document.getElementById('fs-windy-iframe').src = "about:blank"; 
         }
 
-        // โหลดข้อมูล Mission อัตโนมัติเมื่อเปิดหน้าเว็บ (เพราะตั้งเป็นแท็บแรก)
+        // โหลดข้อมูล Mission อัตโนมัติ และรองรับการเปิดโหมด TAF ผ่านลิงก์ (?mode=taf)
         window.addEventListener('DOMContentLoaded', () => {
             if(typeof fetchMissionData === 'function') fetchMissionData();
+            const params = new URLSearchParams(window.location.search);
+            if ((params.get('mode') || '').toUpperCase() === 'TAF' && typeof setWxMode === 'function') {
+                setWxMode('TAF');
+            }
         });
 
     </script>
