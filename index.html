@@ -4182,6 +4182,18 @@ async function generateBriefingImage() {
               headerTitleEl.textContent = (tafCardPart === 2) ? 'CHANDY AI WX REPORT' : 'CHANDY TAF';
             }
 
+            // ล้าง Inline Style (fixed / -9999px) บนหน้าโคลน เพื่อให้แผนที่กลับมาแสดงกลางกรอบ 1212x460
+            const clonedMap = doc.getElementById('taf-leaflet-map');
+            if (clonedMap) {
+              clonedMap.style.setProperty('position', 'relative', 'important');
+              clonedMap.style.setProperty('top', 'auto', 'important');
+              clonedMap.style.setProperty('left', 'auto', 'important');
+              clonedMap.style.setProperty('flex', 'none', 'important');
+              clonedMap.style.setProperty('width', '1212px', 'important');
+              clonedMap.style.setProperty('height', '460px', 'important');
+              clonedMap.style.setProperty('margin', '0 auto', 'important');
+            }
+
             const partSpecificCss = (tafCardPart === 1) ? `
               /* ใบที่ 1: Header + Upper Wind (ครบ 24K) + TAF 1-3 กล่อง + แผนที่เรดาร์ */
               #panel-box-3 { display: none !important; }
