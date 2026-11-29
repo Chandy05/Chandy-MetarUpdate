@@ -2442,9 +2442,9 @@ function renderTafTimeline(tafRaw) {
             let rulerActivePoint = null;
             let rulerButton = null;
             
-            tafMap = L.map('taf-leaflet-map', {zoomControl: false, preferCanvas: true, zoomSnap: 0.5}).setView([_t0.lat, _t0.lon], 8);
-            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-                maxZoom: 16, maxNativeZoom: 16, crossOrigin: 'anonymous', attribution: ''
+            tafMap = L.map('taf-leaflet-map', {zoomControl: false, preferCanvas: true, zoomSnap: 0.5}).setView([_t0.lat, _t0.lon], 9);
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 18, maxNativeZoom: 17, crossOrigin: 'anonymous', attribution: ''
             }).addTo(tafMap);
             L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
                 maxZoom: 16, maxNativeZoom: 16, crossOrigin: 'anonymous', attribution: ''
@@ -2668,7 +2668,7 @@ function renderTafTimeline(tafRaw) {
                 document.getElementById('taf-coord-input').value = `${UW_COORDS[stn].lat.toFixed(5)}, ${UW_COORDS[stn].lon.toFixed(5)}`;
                 if(tafMap) {
                   var _t = getTarget();
-                  tafMap.setView([_t.lat, _t.lon], 8); tafMarker.setLatLng([_t.lat, _t.lon]);
+                  tafMap.setView([_t.lat, _t.lon], 9); tafMarker.setLatLng([_t.lat, _t.lon]);
                   if(tafRadiusCircle) tafRadiusCircle.setLatLng([_t.lat, _t.lon]);
                 }
                 clearTafLocationStatus();
@@ -4114,7 +4114,7 @@ async function generateBriefingImage() {
     // ล็อกขนาดแผนที่ให้ตรงกับความกว้างการ์ดจริง (1280 - padding = 1212px) แล้วจัดหมุดกลางเป๊ะ
     var mapEl = document.getElementById('taf-leaflet-map');
     var origMapStyle = mapEl ? { w: mapEl.style.width, h: mapEl.style.height } : null;
-    const origMapZoom = (isTafMode && typeof tafMap !== 'undefined' && tafMap) ? tafMap.getZoom() : 8;
+    const origMapZoom = (isTafMode && typeof tafMap !== 'undefined' && tafMap) ? tafMap.getZoom() : 9;
     if (isTafMode && typeof tafMap !== 'undefined' && tafMap && mapEl) {
       let tgt = getTarget();
       mapEl.style.setProperty('width', '1212px', 'important');
