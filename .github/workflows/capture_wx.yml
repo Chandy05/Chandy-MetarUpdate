@@ -35,14 +35,26 @@ jobs:
             const browser = await chromium.launch({ headless: true });
             const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 
+            const readCardB64 = async (index) => {
+              return await page.evaluate(async (idx) => {
+                const blob = window._briefCards[idx].blob;
+                return new Promise((resolve) => {
+                  const reader = new FileReader();
+                  reader.onloadend = () => resolve(reader.result.split(',')[1]);
+                  reader.readAsDataURL(blob);
+                });
+              }, index);
+            };
+
             console.log('1. กำลังเปิดหน้า Dashboard...');
             await page.goto('https://chandy05.github.io/Chandy-MetarUpdate/', { waitUntil: 'networkidle', timeout: 60000 });
 
-            // รอจนกว่าข้อมูล METAR/TAF จะโหลดเสร็จ (#overlay ซ่อนตัว)
+            // รอจนกว่าข้อมูล METAR/TAF และฟอนต์ภาษาไทยจะโหลดเสร็จ
             await page.waitForFunction(() => {
               const ov = document.getElementById('overlay');
               return !ov || ov.classList.contains('hide');
             }, { timeout: 30000 });
+            await page.evaluate(() => document.fonts.ready);
 
             // สลับช่องที่ 3 จาก Mission เป็น TMD RADAR
             console.log('2. สลับช่องที่ 3 เป็น TMD RADAR...');
@@ -51,22 +63,20 @@ jobs:
             });
             await page.waitForTimeout(4000);
 
-            // กดสร้างภาพ METAR
+            // กดสร้างภาพ METAR (ใบเดียว)
             console.log('3. กำลังสร้างการ์ด METAR VTMM...');
             await page.evaluate(() => {
-              window._briefBlob = null;
+              window._briefCards = [];
               generateBriefingImage();
             });
-            await page.waitForFunction(() => window._briefBlob instanceof Blob, { timeout: 45000 });
+            await page.waitForFunction(() =>
+              Array.isArray(window._briefCards) &&
+              window._briefCards.length >= 1 &&
+              window._briefCards[0].blob instanceof Blob,
+              { timeout: 60000 }
+            );
 
-            const metarB64 = await page.evaluate(async () => {
-              return new Promise((resolve) => {
-                const reader = new FileReader();
-                reader.onloadend = () => resolve(reader.result.split(',')[1]);
-                reader.readAsDataURL(window._briefBlob);
-              });
-            });
-            fs.writeFileSync('wx_out/metar_vtmm.png', Buffer.from(metarB64, 'base64'));
+            fs.writeFileSync('wx_out/metar_vtmm.png', Buffer.from(await readCardB64(0), 'base64'));
             console.log('✅ บันทึก metar_vtmm.png สำเร็จ');
 
             // ปิด Modal แล้วสลับไปโหมด TAF
@@ -81,25 +91,25 @@ jobs:
               const el = document.getElementById('ai-report-content');
               return el && el.dataset.analysisState === 'completed';
             }, { timeout: 45000 }).catch(() => console.log('⚠️ รอ AI timeout, ดำเนินการแคปต่อ...'));
-            await page.waitForTimeout(4000);
+            await page.waitForTimeout(5000);
 
-            // กดสร้างภาพ TAF
-            console.log('5. กำลังสร้างการ์ด TAF VTMM...');
+            // กดสร้างภาพ TAF (แยก 2 ใบ: ใบที่ 1 TAF+Map, ใบที่ 2 AI WX Report)
+            console.log('5. กำลังสร้างการ์ด TAF VTMM (2 ใบ)...');
             await page.evaluate(() => {
-              window._briefBlob = null;
+              window._briefCards = [];
               generateBriefingImage();
             });
-            await page.waitForFunction(() => window._briefBlob instanceof Blob, { timeout: 45000 });
+            await page.waitForFunction(() =>
+              Array.isArray(window._briefCards) &&
+              window._briefCards.length >= 2 &&
+              window._briefCards[0].blob instanceof Blob &&
+              window._briefCards[1].blob instanceof Blob,
+              { timeout: 60000 }
+            );
 
-            const tafB64 = await page.evaluate(async () => {
-              return new Promise((resolve) => {
-                const reader = new FileReader();
-                reader.onloadend = () => resolve(reader.result.split(',')[1]);
-                reader.readAsDataURL(window._briefBlob);
-              });
-            });
-            fs.writeFileSync('wx_out/taf_vtmm.png', Buffer.from(tafB64, 'base64'));
-            console.log('✅ บันทึก taf_vtmm.png สำเร็จ');
+            fs.writeFileSync('wx_out/taf_vtmm.png', Buffer.from(await readCardB64(0), 'base64'));
+            fs.writeFileSync('wx_out/taf_ai_vtmm.png', Buffer.from(await readCardB64(1), 'base64'));
+            console.log('✅ บันทึก taf_vtmm.png และ taf_ai_vtmm.png สำเร็จ');
 
             await browser.close();
           })();
@@ -113,7 +123,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout -b wx-cards
-          git add metar_vtmm.png taf_vtmm.png
-          git commit -m "Update VTMM METAR & TAF cards (auto-cleanup)"
+          git add metar_vtmm.png taf_vtmm.png taf_ai_vtmm.png
+          git commit -m "Update VTMM METAR & TAF (2 cards) auto-cleanup"
           git remote add origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
           git push --force origin wx-cards
