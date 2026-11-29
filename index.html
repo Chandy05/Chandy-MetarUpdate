@@ -969,6 +969,51 @@ body.mode-taf .taf-empty-banner {
   border: 1px dashed rgba(255, 51, 51, 0.5);
   border-radius: 6px;
 }
+/* ===== AI EVENT CARDS (DISTINCT PER TIME WINDOW) ===== */
+.ai-event-card {
+  text-align: left !important;
+  background: #0f1c2e !important;
+  border: 2px solid #2a3f5f !important;
+  border-left-width: 6px !important;
+  border-radius: 10px !important;
+  margin-bottom: 16px !important;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+.ai-event-head {
+  padding: 10px 16px;
+  font-weight: bold;
+  font-size: clamp(14px, 1.15vw, 19px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+.ai-event-body {
+  padding: 14px 16px;
+}
+.ai-event-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0 12px 0;
+}
+.ai-metric-badge {
+  background: #08101c;
+  border: 1px solid #2a3f5f;
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: clamp(12px, 0.95vw, 15px);
+  color: #e2e8f0;
+  font-weight: bold;
+  text-align: center;
+}
+.ai-note-box {
+  background: rgba(6, 12, 22, 0.85);
+  border: 1px solid #334e6f;
+  border-radius: 6px;
+  padding: 10px 14px;
+  line-height: 1.6;
+  color: #e2e8f0;
+}
+
 @media (max-width: 900px) {
   body.mode-taf #taf-timeline-container[data-cols="2"],
   body.mode-taf #taf-timeline-container[data-cols="3"] {
@@ -977,6 +1022,9 @@ body.mode-taf .taf-empty-banner {
   body.mode-taf #taf-leaflet-map {
     height: 360px !important;
     min-height: 360px !important;
+  }
+  .ai-event-metrics {
+    grid-template-columns: 1fr;
   }
 }
 </style>
@@ -2182,20 +2230,20 @@ function renderTafTimeline(tafRaw) {
             const icon = L.divIcon({
                 className: '',
                 html: `
-                    <div style="position:relative;width:90px;height:90px;pointer-events:none;">
-                        <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(${w5k.dir}deg);display:flex;align-items:center;justify-content:center;">
-                            <svg width="28" height="28" viewBox="0 0 24 24" style="filter:drop-shadow(0 0 5px #f39c12);">
+                    <div style="position:relative;width:110px;height:110px;pointer-events:none;">
+                        <div style="position:absolute;left:50%;top:50%;width:38px;height:38px;border-radius:50%;background:rgba(10,15,24,0.82);border:2px solid #f39c12;transform:translate(-50%,-50%) rotate(${w5k.dir}deg);display:flex;align-items:center;justify-content:center;">
+                            <svg width="26" height="26" viewBox="0 0 24 24">
                                 <path d="M12 2L12 22M12 22L5 15M12 22L19 15" stroke="#f39c12" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
                             </svg>
                         </div>
-                        <div style="position:absolute;left:${labelX}px;top:${labelY}px;transform:translate(-50%,-50%);color:#f39c12;font-weight:bold;font-size:13px;text-shadow:0 0 5px rgba(243,156,18,0.8);white-space:nowrap;display:flex;flex-direction:column;align-items:center;">
+                        <div style="position:absolute;left:${labelX + 10}px;top:${labelY + 10}px;transform:translate(-50%,-50%);background:rgba(10,15,24,0.9);border:1.5px solid #f39c12;border-radius:5px;padding:3px 7px;color:#f39c12;font-weight:bold;font-size:13px;white-space:nowrap;display:flex;flex-direction:column;align-items:center;line-height:1.2;">
                             <span>${w5k.spd} KT</span>
                             <span style="font-size:10px; color:#00ffcc;">${altLabel} STEERING</span>
                         </div>
                     </div>
                 `,
-                iconSize: [90, 90],
-                iconAnchor: [45, 45]
+                iconSize: [110, 110],
+                iconAnchor: [55, 55]
             });
 
             if (!tafWindArrow) {
@@ -2454,7 +2502,7 @@ function renderTafTimeline(tafRaw) {
             let rulerActivePoint = null;
             let rulerButton = null;
             
-            tafMap = L.map('taf-leaflet-map', {zoomControl: false}).setView([_t0.lat, _t0.lon], 8);
+            tafMap = L.map('taf-leaflet-map', {zoomControl: false, preferCanvas: true}).setView([_t0.lat, _t0.lon], 8);
             L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
                 maxZoom: 18, maxNativeZoom: 17, crossOrigin: 'anonymous', attribution: ''
             }).addTo(tafMap);
@@ -3148,25 +3196,26 @@ function renderTafTimeline(tafRaw) {
                         headerTimeStr = `เวลา ${nowStr} เป็นต้นไป (สัญญาณจากเรดาร์)`;
                     }
 
+                    let rHeadBg = rData.threatLevel === 'RED' ? 'rgba(255, 51, 51, 0.22)' : 'rgba(243, 156, 18, 0.22)';
                     radarEventHtml = `
-                        <div style="background:rgba(0,0,0,0.3); border-left:4px solid ${rColor}; padding:8px; border-radius:4px; margin-bottom:12px; font-size:1vw;">
-                            <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
-                                <span style="color:${rColor}; font-weight:bold;">${rIcon} ${headerTimeStr}</span>
-                            </div>
-                            <div style="color:#fff; font-weight:bold; font-size:1.1vw; margin-bottom:2px;">ลักษณะอากาศ: ${rDesc}</div>
-                            <div style="color:#a0aec0; font-size:0.9vw; margin-bottom:6px;">${rLoc}</div>
-                            <div style="color:#3498db; font-weight:bold; font-size:0.95vw; margin-bottom:4px;">มีฝน ${pop} | ปริมาณ ${rainText}</div>
-                            <div style="color:#3498db; font-weight:bold; font-size:0.95vw; margin-bottom:8px;">${radarStr}</div>
-                            <div style="display:flex; justify-content:space-between; color:#a0aec0; font-size:0.9vw; margin-bottom:12px;">
-                                <span>${visStr}</span>
-                                <span style="color:#00ffcc;">ฐานเมฆ: ${ceilStr}</span>
-                                <span>${wndStr}</span>
-                            </div>
-                            <div style="background:rgba(0,0,0,0.4); padding:8px; border-radius:4px; font-size:0.85vw; color:#a0aec0; border:1px solid #2a3f5f; line-height:1.5;">
-                                <div style="color:#f39c12; font-weight:bold; margin-bottom:4px;">📝 เหตุผลที่แจ้งเตือน (AI Note):</div>
-                                <ul style="margin:0; padding-left:20px; color:#e2e8f0;">
-                                    <li><strong style="color:#ff5555;">[P5 ข้อมูลเรดาร์]:</strong> ตรวจพบกลุ่มฝนเคลื่อนตัว<br><span style="color:#718096; font-size:0.8vw;">👉 <span style="color:#e2e8f0;">ค่าที่ได้: ระยะ ${rDist} NM ${actionStr}</span> (เกณฑ์อ้างอิง: &lt;= 5 NM หรือ &lt;= 20 NM และมีทิศทางเข้าหา)</span></li>
-                                </ul>
+                        <div class="ai-event-card" style="border-left-color:${rColor} !important;">
+                            <div class="ai-event-head" style="background:${rHeadBg}; color:${rColor};">${rIcon} ${headerTimeStr}</div>
+                            <div class="ai-event-body">
+                                <div class="ai-event-desc" style="color:#ffffff; font-weight:bold; font-size:clamp(15px,1.2vw,20px); margin-bottom:4px;">ลักษณะอากาศ: ${rDesc}</div>
+                                <div class="ai-event-sub" style="color:#cbd5e1; font-size:clamp(13px,0.95vw,16px); margin-bottom:6px;">${rLoc}</div>
+                                <div class="ai-event-rain" style="color:#38bdf8; font-weight:bold; font-size:clamp(13px,1vw,17px); margin-bottom:4px;">มีฝน ${pop} | ปริมาณ ${rainText}</div>
+                                <div class="ai-event-rain" style="color:#38bdf8; font-weight:bold; font-size:clamp(13px,1vw,17px); margin-bottom:8px;">${radarStr}</div>
+                                <div class="ai-event-metrics">
+                                    <div class="ai-metric-badge">${visStr}</div>
+                                    <div class="ai-metric-badge" style="color:#00ffcc;">ฐานเมฆ: ${ceilStr}</div>
+                                    <div class="ai-metric-badge">${wndStr}</div>
+                                </div>
+                                <div class="ai-note-box">
+                                    <div style="color:#f39c12; font-weight:bold; margin-bottom:4px;">📝 เหตุผลที่แจ้งเตือน (AI Note):</div>
+                                    <ul style="margin:0; padding-left:20px; color:#f1f5f9;">
+                                        <li><strong style="color:#ff5555;">[P5 ข้อมูลเรดาร์]:</strong> ตรวจพบกลุ่มฝนเคลื่อนตัว<br><span class="ai-note-ref" style="color:#cbd5e1;">👉 <span style="color:#ffffff; font-weight:bold;">ค่าที่ได้: ระยะ ${rDist} NM ${actionStr}</span> (เกณฑ์อ้างอิง: &lt;= 5 NM หรือ &lt;= 20 NM และมีทิศทางเข้าหา)</span></li>
+                                    </ul>
+                                </div>
                             </div>
                         </div>`;
                 }
@@ -3269,23 +3318,24 @@ function renderTafTimeline(tafRaw) {
                         let bText = extractTafHazard(userTafEval.blocks[0]);
                         aiReasons.push(`<li><strong style="color:#ff5555;">[P4 ประกาศเตือน TAF]:</strong> นักพยากรณ์ระบุสภาวะอากาศเลวร้าย<br><span style="color:#718096; font-size:0.8vw;">👉 <span style="color:#e2e8f0;">ค่าที่ได้: ${bText}</span> <span style="color:#718096;">(เกณฑ์อ้างอิง: มีข้อความเตือนพายุทับซ้อนในห้วงเวลานี้)</span></span></li>`);
                     }
-                    return `<div style="background:rgba(0,0,0,0.3); border-left:4px solid ${color}; padding:10px; border-radius:4px; margin-bottom:12px; font-size:1vw;">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-                            <span style="color:${color}; font-weight:bold;">${icon} เวลา ${ev.start} - ${ev.end}</span>
-                        </div>
-                        <div style="color:#fff; font-weight:bold; font-size:1.1vw; margin-bottom:4px;">ลักษณะอากาศ: ${desc}</div>
-                        <div style="color:#a0aec0; font-size:0.9vw; margin-bottom:6px;">${locText}</div>
-                        <div style="color:#3498db; font-weight:bold; font-size:0.95vw; margin-bottom:8px;">มีฝน ${pk.maxPop}% | ปริมาณ ${rainText}</div>
-                        <div style="display:flex; justify-content:space-between; color:#a0aec0; font-size:0.9vw; margin-bottom:12px;">
-                            <span>${visStr}</span>
-                            <span style="color:#00ffcc;">ฐานเมฆ: ${ceilStr}</span>
-                            <span>${wndStr}</span>
-                        </div>
-                        <div style="background:rgba(0,0,0,0.4); padding:8px; border-radius:4px; font-size:0.85vw; color:#e2e8f0; border:1px solid #2a3f5f; line-height:1.5;">
-                            <div style="color:#f39c12; font-weight:bold; margin-bottom:4px;">📝 เหตุผลที่แจ้งเตือน (AI Note):</div>
-                            <ul style="margin:0; padding-left:20px; color:#e2e8f0;">
-                                ${aiReasons.join('')}
-                            </ul>
+                    let evHeadBg = overallLvl === 'RED' ? 'rgba(255, 51, 51, 0.22)' : 'rgba(243, 156, 18, 0.22)';
+                    return `<div class="ai-event-card" style="border-left-color:${color} !important;">
+                        <div class="ai-event-head" style="background:${evHeadBg}; color:${color};">${icon} เวลา ${ev.start} - ${ev.end}</div>
+                        <div class="ai-event-body">
+                            <div class="ai-event-desc" style="color:#ffffff; font-weight:bold; font-size:clamp(15px,1.2vw,20px); margin-bottom:4px;">ลักษณะอากาศ: ${desc}</div>
+                            <div class="ai-event-sub" style="color:#cbd5e1; font-size:clamp(13px,0.95vw,16px); margin-bottom:6px;">${locText}</div>
+                            <div class="ai-event-rain" style="color:#38bdf8; font-weight:bold; font-size:clamp(13px,1vw,17px); margin-bottom:8px;">มีฝน ${pk.maxPop}% | ปริมาณ ${rainText}</div>
+                            <div class="ai-event-metrics">
+                                <div class="ai-metric-badge">${visStr}</div>
+                                <div class="ai-metric-badge" style="color:#00ffcc;">ฐานเมฆ: ${ceilStr}</div>
+                                <div class="ai-metric-badge">${wndStr}</div>
+                            </div>
+                            <div class="ai-note-box">
+                                <div style="color:#f39c12; font-weight:bold; margin-bottom:4px;">📝 เหตุผลที่แจ้งเตือน (AI Note):</div>
+                                <ul style="margin:0; padding-left:20px; color:#f1f5f9;">
+                                    ${aiReasons.join('')}
+                                </ul>
+                            </div>
                         </div>
                     </div>`;
                 }
@@ -3924,15 +3974,16 @@ function renderTafTimeline(tafRaw) {
     </script>
 
 
-<div id="briefing-modal" class="no-capture" data-html2canvas-ignore="true" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.95); z-index:999999; flex-direction:column; align-items:center; justify-content:center; padding:10px;">
-  <div id="briefing-modal-content" style="text-align:center; max-height: 70vh; overflow: hidden; display: flex; justify-content: center; align-items: center;">
+<div id="briefing-modal" class="no-capture" data-html2canvas-ignore="true" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.95); z-index:999999; flex-direction:column; align-items:center; justify-content:center; padding:12px;">
+  <div id="briefing-modal-content" style="text-align:center; width:100%; max-width:960px; max-height:74vh; overflow-y:auto; display:flex; flex-direction:column; gap:16px; align-items:center; padding:6px;">
     <span class="bm-loading" style="color:#4fd1ff; font-size:24px; font-weight:bold;">กำลังสร้างภาพ... ⏳</span>
   </div>
-  <p class="bm-hint no-capture" style="color:#cfe8ff; margin-top:20px; font-size:16px; text-align:center;" data-html2canvas-ignore="true">📱 มือถือ: กดค้างที่ภาพเพื่อบันทึก | 💻 คอมพิวเตอร์: คลิกขวา &gt; Save Image</p>
+  <p class="bm-hint no-capture" style="color:#cfe8ff; margin-top:12px; font-size:15px; text-align:center;" data-html2canvas-ignore="true">📱 มือถือ: กดค้างที่ภาพแต่ละใบเพื่อบันทึก | 💻 คอมพิวเตอร์: กดปุ่มบันทึกด้านล่าง</p>
   
-  <div style="display:flex; gap:15px; margin-top:15px;" class="no-capture" data-html2canvas-ignore="true">
-    <button onclick="saveBriefImage()" style="padding:15px 30px; background:#4fd1ff; color:#04101d; border:none; border-radius:8px; font-size:18px; font-weight:bold; cursor:pointer; box-shadow: 0 4px 10px rgba(79, 209, 255, 0.4);">💾 บันทึกภาพ</button>
-    <button onclick="closeBriefingModal()" style="padding:15px 30px; background:#ff3333; color:#fff; border:none; border-radius:8px; font-size:18px; font-weight:bold; cursor:pointer; box-shadow: 0 4px 10px rgba(255, 51, 51, 0.4);">❌ ปิดหน้าต่าง</button>
+  <div id="briefing-modal-actions" style="display:flex; flex-wrap:wrap; justify-content:center; gap:12px; margin-top:10px;" class="no-capture" data-html2canvas-ignore="true">
+    <button id="btn-save-brief-1" onclick="saveBriefImage(0)" style="padding:12px 24px; background:#4fd1ff; color:#04101d; border:none; border-radius:8px; font-size:16px; font-weight:bold; cursor:pointer; box-shadow: 0 4px 10px rgba(79, 209, 255, 0.4);">💾 บันทึกภาพ</button>
+    <button id="btn-save-brief-2" class="hide" onclick="saveBriefImage(1)" style="padding:12px 24px; background:#f39c12; color:#04101d; border:none; border-radius:8px; font-size:16px; font-weight:bold; cursor:pointer; box-shadow: 0 4px 10px rgba(243, 156, 18, 0.4);">💾 บันทึกใบที่ 2 (AI REPORT)</button>
+    <button onclick="closeBriefingModal()" style="padding:12px 24px; background:#ff3333; color:#fff; border:none; border-radius:8px; font-size:16px; font-weight:bold; cursor:pointer; box-shadow: 0 4px 10px rgba(255, 51, 51, 0.4);">❌ ปิดหน้าต่าง</button>
   </div>
 </div>
 
@@ -4158,249 +4209,294 @@ async function generateBriefingImage() {
     const captureRadarTop = liveRadarDraggable ? liveRadarDraggable.style.top : '-110px';
     const captureRadarLeft = liveRadarDraggable ? liveRadarDraggable.style.left : '-170px';
 
-    let canvas;
-    try {
-    canvas = await html2canvas(target, {
-      useCORS: true,
-      allowTaint: false,
-      imageTimeout: 8000,
-      scale: _scale,
-      backgroundColor: '#0b131e', 
-      logging: false,
-      windowWidth:  CAP_W,
-      windowHeight: 100, // บังคับให้เริ่มจาก 100px แล้วขยายตามเนื้อหา
-      ignoreElements: function (el) {
-        // ละเว้นเฉพาะ iframe (ไม่ละเว้นกล่องเรดาร์แล้ว)
-        return el.tagName === 'IFRAME';
-      },
-      onclone: function (doc) {
-        const m = doc.querySelector('#briefing-modal, .briefing-modal');
-        if (m) m.style.display = 'none';
+    function buildCaptureOptions(tafCardPart) {
+      return {
+        useCORS: true,
+        allowTaint: false,
+        imageTimeout: 8000,
+        scale: _scale,
+        backgroundColor: '#0b131e',
+        logging: false,
+        windowWidth: CAP_W,
+        windowHeight: 100,
+        ignoreElements: function (el) {
+          return el.tagName === 'IFRAME';
+        },
+        onclone: function (doc) {
+          const m = doc.querySelector('#briefing-modal, .briefing-modal');
+          if (m) m.style.display = 'none';
 
-        // 1. ทำลาย Media Query ของมือถือ เพื่อบังคับเป็น Desktop Layout เสมอ
-        doc.querySelectorAll('style').forEach(function(s) {
-          s.innerHTML = s.innerHTML.replace(/max-width:\s*900px/g, 'max-width: 1px');
-        });
+          doc.querySelectorAll('style').forEach(function (s) {
+            s.innerHTML = s.innerHTML.replace(/max-width:\s*900px/g, 'max-width: 1px');
+          });
 
-        // ดึงความกว้างและความสูงจริงของแผนที่ เพื่อล็อกขนาดในรูปไม่ให้แผนที่แหว่ง/Tile ขาดหาย
-        const origMap = document.getElementById('taf-leaflet-map');
-        const mapH = origMap && origMap.clientHeight > 200 ? origMap.clientHeight : 400;
-        const mapW = origMap && origMap.clientWidth > 200 ? origMap.clientWidth : 600;
-
-        // 1.5 อัดฉีด CSS แยกชัดเจนระหว่างโหมด TAF (1280px 3 แถว) และโหมด METAR (1920px)
-        const bigTextStyles = doc.createElement('style');
-        if (isTafMode) {
-          bigTextStyles.innerHTML = `
-            body, html { font-family: 'Consolas', 'IBM Plex Sans Thai', sans-serif !important; }
-            .main-logo { height: 68px !important; min-height: 68px !important; }
-            .station-title { font-size: 30px !important; }
-            .chdy-icon { display: none !important; }
-            .clock-box { font-size: 20px !important; padding: 5px 12px !important; }
-            .clock-box div:first-child { font-size: 11px !important; }
-            .raw-metar-box { font-size: 18px !important; white-space: pre-wrap !important; word-break: break-word !important; overflow: visible !important; height: auto !important; }
-
-            /* 3 แถวเต็มความกว้าง */
-            .dashboard-container { flex-direction: column !important; gap: 16px !important; padding: 16px !important; height: auto !important; overflow: visible !important; }
-            .conditions-panel, #panel-box-2, #panel-box-3 {
-              flex: none !important; width: 100% !important; max-width: 100% !important;
-              height: auto !important; min-height: 0 !important; overflow: visible !important;
-              box-sizing: border-box !important; border-radius: 10px !important;
-            }
-            .conditions-panel { padding: 48px 16px 16px 16px !important; border: 2px solid #00ffcc !important; }
-            #panel-box-2 { padding: 48px 16px 16px 16px !important; border: 2px solid #38bdf8 !important; }
-            #panel-box-3 { padding: 0 !important; border: 2px solid #f39c12 !important; background: #080d14 !important; }
-            .panel-title { font-size: 22px !important; top: 10px !important; padding: 0 14px !important; }
-
-            /* แถวที่ 1: TAF 1-3 กล่องอัตโนมัติ */
-            #taf-view-content { height: auto !important; max-height: none !important; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; padding: 0 !important; }
-            #taf-timeline-container { display: grid !important; gap: 12px !important; padding: 0 !important; }
-            .taf-card .data-label { font-size: 14px !important; min-width: 56px !important; width: 56px !important; }
-            .taf-card .data-value { font-size: 16px !important; }
-            .taf-card .qnh-value { font-size: 17px !important; }
-
-            /* แถวที่ 2: แผนที่ใหญ่เต็มกรอบ หมุดกลางเป๊ะ */
-            #box2-taf { padding: 0 !important; gap: 0 !important; height: auto !important; overflow: visible !important; }
-            #taf-leaflet-map { width: 1212px !important; height: 460px !important; min-height: 460px !important; margin: 0 auto !important; border: 2px solid #2a3f5f !important; border-radius: 8px !important; }
-            #taf-controls, .radar-tools-group, .rv-player-container, .leaflet-control-container, .panel-tabs, .header-mode-toggle, #btn-ai-tab-summary, #btn-ai-tab-pillars, #btn-ai-settings {
-              display: none !important;
+          const bigTextStyles = doc.createElement('style');
+          if (isTafMode) {
+            const headerTitleEl = doc.getElementById('header-mode-title');
+            if (headerTitleEl) {
+              headerTitleEl.textContent = (tafCardPart === 2) ? 'CHANDY AI WX REPORT' : 'CHANDY TAF';
             }
 
-            /* แถวที่ 3: AI Report แสดงเฉพาะแท็บ WX REPORT */
-            #box3-taf, #ai-report-content { height: auto !important; max-height: none !important; overflow: visible !important; padding: 0 !important; }
-            #ai-tab-summary { display: flex !important; visibility: visible !important; opacity: 1 !important; }
-            #ai-tab-pillars { display: none !important; }
-            #ai-report-content { padding: 14px 18px !important; font-size: 16px !important; }
-            .atc-sec-head { font-size: 18px !important; margin: 8px 0 !important; color: #f39c12 !important; }
-            .radar-panel::after {
-              content: "CHANDY TAF BRIEFING CARD  |  VTMM (MUANGKOM)  |  RTAF";
-              display: block; background: #0a0f18; color: #f39c12;
-              font-size: 14px; font-weight: bold; text-align: center;
-              padding: 10px; border-top: 2px solid #f39c12; letter-spacing: 1px;
-            }
-          `;
-        } else {
-          bigTextStyles.innerHTML = `
-            .main-logo { height: 95px !important; min-height: 95px !important; }
-            .station-title { font-size: 40px !important; }
-            .chdy-icon { display: none !important; }
-            .conditions-panel .panel-title { font-size: 28px !important; padding: 0 10px !important; }
-            .clock-box { font-size: 26px !important; padding: 6px 15px !important; }
-            .clock-box div:first-child { font-size: 14px !important; }
-            .raw-metar-box { font-size: 32px !important; padding: 15px 25px !important; }
-            .panel-title { font-size: 40px !important; padding: 0 20px !important; top: 10px !important; }
-            .conditions-panel { justify-content: space-evenly !important; gap: 0 !important; padding-top: 60px !important; padding-left: 30px !important; }
-            .data-row { padding-bottom: 5px !important; border-bottom: 2px dashed rgba(42, 63, 95, 0.5) !important; align-items: center !important; }
-            .panel-title { white-space: nowrap !important; }
-            .data-label { font-size: 40px !important; min-width: 100px !important; width: 100px !important; margin-top: 0 !important; }
-            .data-value { font-size: 52px !important; margin-top: 0 !important; }
-            .data-weather-desc { font-size: 30px !important; margin-top: 5px !important; }
-            .qnh-value { font-size: 70px !important; }
-            .wind-dir-text { font-size: 48px !important; }
-            .wind-speed-val { font-size: 120px !important; }
-            .wind-unit { font-size: 26px !important; }
-            .dir-mark { font-size: 36px !important; }
-            .compass-circle { width: 500px !important; height: 500px !important; border-width: 10px !important; margin-top: 25px !important; }
-            #mission-viewport, #mission-content, #mission-notam-text {
-                height: auto !important;
-                min-height: max-content !important;
-                overflow: visible !important;
-            }
-          `;
-        }
-        doc.head.appendChild(bigTextStyles);
+            const partSpecificCss = (tafCardPart === 1) ? `
+              /* ใบที่ 1: Header + Upper Wind (ครบ 24K) + TAF 1-3 กล่อง + แผนที่เรดาร์ */
+              #panel-box-3 { display: none !important; }
+              #panel-box-2::after {
+                content: "CHANDY TAF BRIEFING (1/2)  |  TAF TIMELINE & TACTICAL RADAR  |  RTAF";
+                display: block; margin: 14px -16px -16px -16px; background: #0a0f18; color: #f39c12;
+                font-size: 14px; font-weight: bold; text-align: center;
+                padding: 10px; border-top: 2px solid #f39c12; letter-spacing: 1px;
+              }
+            ` : `
+              /* ใบที่ 2: Header + AI WX REPORT เต็มใบ (ไม่ย่อ AI Note) */
+              #uw-horizontal-bar, .raw-wx-container, #ai-alert-banner, .conditions-panel, #panel-box-2 {
+                display: none !important;
+              }
+              #panel-box-3 { display: flex !important; }
+              #box3-taf > .radar-header { display: none !important; }
+              #ai-report-content { padding: 18px 22px !important; font-size: 18px !important; text-align: left !important; }
+              #ai-report-content * { font-family: 'Consolas', 'IBM Plex Sans Thai', sans-serif !important; }
+              .atc-sec-head { font-size: 20px !important; margin: 10px 0 12px 0 !important; color: #f39c12 !important; }
+              .ai-event-card { margin-bottom: 18px !important; }
+              .ai-event-head { font-size: 21px !important; padding: 12px 18px !important; }
+              .ai-event-body { padding: 16px 18px !important; }
+              .ai-event-desc { font-size: 22px !important; }
+              .ai-event-sub { font-size: 18px !important; color: #e2e8f0 !important; }
+              .ai-event-rain { font-size: 19px !important; }
+              .ai-metric-badge { font-size: 17px !important; padding: 9px 12px !important; }
+              .ai-note-box { font-size: 17px !important; padding: 12px 16px !important; line-height: 1.65 !important; }
+              .ai-note-box li { margin-bottom: 6px !important; }
+              .ai-note-box span, .ai-note-ref { font-size: 16px !important; }
+              .radar-panel::after {
+                content: "CHANDY AI WX REPORT (2/2)  |  DETAILED FORECAST & AI NOTE  |  RTAF";
+                display: block; background: #0a0f18; color: #f39c12;
+                font-size: 14px; font-weight: bold; text-align: center;
+                padding: 10px; border-top: 2px solid #f39c12; letter-spacing: 1px;
+              }
+            `;
 
-        // 2. แปลง Dropdown เลือกสถานี เป็นข้อความธรรมดา
-        const selectEl = doc.getElementById('station-select');
-        if (selectEl) {
+            bigTextStyles.innerHTML = `
+              body, html { font-family: 'Consolas', 'IBM Plex Sans Thai', sans-serif !important; }
+              .main-logo { height: 68px !important; min-height: 68px !important; }
+              .station-title { font-size: 30px !important; }
+              .chdy-icon { display: none !important; }
+              .clock-box { font-size: 20px !important; padding: 5px 12px !important; }
+              .clock-box div:first-child { font-size: 11px !important; }
+
+              /* บีบแถบ Upper Wind ให้แสดงครบ SFC ถึง 24K ในความกว้าง 1280px */
+              .uw-hbar-container { height: 48px !important; }
+              .uw-hbar-header { padding: 0 10px !important; }
+              .uw-hbar-title { font-size: 13px !important; margin-right: 8px !important; }
+              .uw-hbar-nav button { padding: 2px 5px !important; font-size: 12px !important; }
+              #uwValid { font-size: 12px !important; }
+              .uw-hbar-model { font-size: 11px !important; margin-left: 6px !important; }
+              .uw-hbar-data-wrapper { padding: 0 4px !important; width: 100% !important; justify-content: space-between !important; }
+              .uw-item-box { min-width: 0 !important; flex: 1 1 0 !important; padding: 0 3px !important; }
+              .uw-item-alt { font-size: 11px !important; }
+              .uw-item-wind { font-size: 12px !important; }
+
+              .raw-data-label { font-size: 14px !important; }
+              .raw-metar-box { font-size: 17px !important; white-space: pre-wrap !important; word-break: break-word !important; overflow: visible !important; height: auto !important; }
+              #ai-alert-banner { font-size: 17px !important; padding: 7px 12px !important; }
+
+              .dashboard-container { flex-direction: column !important; gap: 16px !important; padding: 16px !important; height: auto !important; overflow: visible !important; }
+              .conditions-panel, #panel-box-2, #panel-box-3 {
+                flex: none !important; width: 100% !important; max-width: 100% !important;
+                height: auto !important; min-height: 0 !important; overflow: visible !important;
+                box-sizing: border-box !important; border-radius: 10px !important;
+              }
+              .conditions-panel { padding: 48px 16px 16px 16px !important; border: 2px solid #00ffcc !important; }
+              #panel-box-2 { padding: 48px 16px 16px 16px !important; border: 2px solid #38bdf8 !important; }
+              #panel-box-3 { padding: 0 !important; border: 2px solid #f39c12 !important; background: #080d14 !important; }
+              .panel-title { font-size: 22px !important; top: 10px !important; padding: 0 14px !important; }
+
+              #taf-view-content { height: auto !important; max-height: none !important; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; padding: 0 !important; }
+              #taf-timeline-container { display: grid !important; gap: 12px !important; padding: 0 !important; }
+              .taf-card .data-label { font-size: 15px !important; min-width: 58px !important; width: 58px !important; }
+              .taf-card .data-value { font-size: 17px !important; }
+              .taf-card .qnh-value { font-size: 18px !important; }
+
+              #box2-taf { padding: 0 !important; gap: 0 !important; height: auto !important; overflow: visible !important; }
+              #taf-leaflet-map { width: 1212px !important; height: 460px !important; min-height: 460px !important; margin: 0 auto !important; border: 2px solid #2a3f5f !important; border-radius: 8px !important; }
+              #taf-controls, .radar-tools-group, .rv-player-container, .leaflet-control-container, .panel-tabs, .header-mode-toggle, #btn-ai-tab-summary, #btn-ai-tab-pillars, #btn-ai-settings {
+                display: none !important;
+              }
+
+              #box3-taf, #ai-report-content { height: auto !important; max-height: none !important; overflow: visible !important; }
+              #ai-tab-summary { display: flex !important; visibility: visible !important; opacity: 1 !important; }
+              #ai-tab-pillars { display: none !important; }
+              ${partSpecificCss}
+            `;
+          } else {
+            bigTextStyles.innerHTML = `
+              .main-logo { height: 95px !important; min-height: 95px !important; }
+              .station-title { font-size: 40px !important; }
+              .chdy-icon { display: none !important; }
+              .conditions-panel .panel-title { font-size: 28px !important; padding: 0 10px !important; }
+              .clock-box { font-size: 26px !important; padding: 6px 15px !important; }
+              .clock-box div:first-child { font-size: 14px !important; }
+              .raw-metar-box { font-size: 32px !important; padding: 15px 25px !important; }
+              .panel-title { font-size: 40px !important; padding: 0 20px !important; top: 10px !important; }
+              .conditions-panel { justify-content: space-evenly !important; gap: 0 !important; padding-top: 60px !important; padding-left: 30px !important; }
+              .data-row { padding-bottom: 5px !important; border-bottom: 2px dashed rgba(42, 63, 95, 0.5) !important; align-items: center !important; }
+              .panel-title { white-space: nowrap !important; }
+              .data-label { font-size: 40px !important; min-width: 100px !important; width: 100px !important; margin-top: 0 !important; }
+              .data-value { font-size: 52px !important; margin-top: 0 !important; }
+              .data-weather-desc { font-size: 30px !important; margin-top: 5px !important; }
+              .qnh-value { font-size: 70px !important; }
+              .wind-dir-text { font-size: 48px !important; }
+              .wind-speed-val { font-size: 120px !important; }
+              .wind-unit { font-size: 26px !important; }
+              .dir-mark { font-size: 36px !important; }
+              .compass-circle { width: 500px !important; height: 500px !important; border-width: 10px !important; margin-top: 25px !important; }
+              #mission-viewport, #mission-content, #mission-notam-text {
+                  height: auto !important;
+                  min-height: max-content !important;
+                  overflow: visible !important;
+              }
+            `;
+          }
+          doc.head.appendChild(bigTextStyles);
+
+          const selectEl = doc.getElementById('station-select');
+          if (selectEl) {
             const txt = selectEl.options[selectEl.selectedIndex].text;
             const span = doc.createElement('span');
             span.textContent = txt;
-            span.style.color = '#ffffff'; 
-            span.style.fontSize = '42px';
+            span.style.color = '#ffffff';
+            span.style.fontSize = isTafMode ? '30px' : '42px';
             span.style.fontWeight = 'bold';
-            span.style.marginLeft = '10px';
+            span.style.marginLeft = '8px';
             selectEl.parentNode.insertBefore(span, selectEl);
             selectEl.remove();
-        }
+          }
 
-        // 3. ลบปุ่ม PLAY ATIS ทิ้ง
-        doc.querySelectorAll('.action-btn, button').forEach(btn => {
+          doc.querySelectorAll('.action-btn, button').forEach(btn => {
             if (btn.textContent.includes('PLAY ATIS')) btn.remove();
-        });
+          });
 
-        doc.querySelectorAll('*').forEach(function (el) {
-          const cs = el.style;
-          cs.backdropFilter = 'none';
-          cs.webkitBackdropFilter = 'none';
-          if (cs.filter && cs.filter !== 'none') cs.filter = 'none';
-          if (cs.mixBlendMode) cs.mixBlendMode = 'normal';
-        });
+          doc.querySelectorAll('*').forEach(function (el) {
+            const cs = el.style;
+            cs.backdropFilter = 'none';
+            cs.webkitBackdropFilter = 'none';
+            if (cs.filter && cs.filter !== 'none') cs.filter = 'none';
+            if (cs.mixBlendMode) cs.mixBlendMode = 'normal';
+          });
 
-        // 4. บังคับขนาด Body และ Container (ให้ความสูงแนบสนิทกับเนื้อหา)
-        doc.documentElement.style.width = CAP_W + 'px';
-        doc.documentElement.style.height = 'auto';
-        doc.body.style.width    = CAP_W + 'px';
-        doc.body.style.height   = 'auto';
-        doc.body.style.minWidth = CAP_W + 'px';
-        doc.body.style.minHeight = 'auto';
-        doc.body.style.maxWidth = 'none';
-        doc.body.style.margin   = '0';
-        doc.body.style.zoom     = '1';
-        doc.body.style.overflow = 'hidden';
+          doc.documentElement.style.width = CAP_W + 'px';
+          doc.documentElement.style.height = 'auto';
+          doc.body.style.width = CAP_W + 'px';
+          doc.body.style.height = 'auto';
+          doc.body.style.minWidth = CAP_W + 'px';
+          doc.body.style.minHeight = 'auto';
+          doc.body.style.maxWidth = 'none';
+          doc.body.style.margin = '0';
+          doc.body.style.zoom = '1';
+          doc.body.style.overflow = 'hidden';
 
-        const _ct = doc.querySelector('.dashboard-container');
-        if (_ct) {
-          _ct.style.padding = '20px';
-          _ct.style.gap = '20px';
-          _ct.style.height = 'auto'; 
-        }
+          const _ct = doc.querySelector('.dashboard-container');
+          if (_ct) {
+            _ct.style.padding = isTafMode ? '16px' : '20px';
+            _ct.style.gap = isTafMode ? '16px' : '20px';
+            _ct.style.height = 'auto';
+          }
 
-        doc.querySelectorAll('.no-capture, [data-html2canvas-ignore]')
-           .forEach(function (el) { el.style.display = 'none'; });
+          doc.querySelectorAll('.no-capture, [data-html2canvas-ignore]')
+             .forEach(function (el) { el.style.display = 'none'; });
 
-        // --- โค้ดจัดการกล่องที่ 3 (Radar/Windy) ให้แสดงผลในภาพถ่าย ---
-        const radarPanel = doc.querySelector('.radar-panel');
-        if (radarPanel) {
-            // ปรับขนาดแท็บให้สวยงาม และซ่อน Dropdown เพื่อป้องกันกล้องเอ๋อ
-            doc.querySelectorAll('.panel-tab').forEach(t => { t.style.fontSize = '20px'; t.style.padding = '6px 15px'; });
-            doc.querySelectorAll('.radar-dropdown').forEach(d => d.style.display = 'none');
-            
-            // อ่านค่าว่ากำลังเปิดแท็บไหนอยู่
-            const isWindy = doc.getElementById('tab-windy').classList.contains('active');
-            const radarViewport = doc.querySelector('#radar-viewport');
-            const windyViewport = doc.querySelector('#windy-viewport');
-            
-            if (isWindy && windyViewport) {
-                // กรณีเป็น Windy Map: สร้างกล่องข้อความสวยๆ
+          if (!isTafMode) {
+            const radarPanel = doc.querySelector('.radar-panel');
+            if (radarPanel) {
+              doc.querySelectorAll('.panel-tab').forEach(t => { t.style.fontSize = '20px'; t.style.padding = '6px 15px'; });
+              doc.querySelectorAll('.radar-dropdown').forEach(d => d.style.display = 'none');
+              const isWindy = doc.getElementById('tab-windy').classList.contains('active');
+              const radarViewport = doc.querySelector('#radar-viewport');
+              const windyViewport = doc.querySelector('#windy-viewport');
+              if (isWindy && windyViewport) {
                 windyViewport.innerHTML = '<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%; height:100%; background:#0b131e; color:#00ffcc; font-size:45px; font-weight:bold; text-align:center; border:4px dashed #00ffcc; border-radius:10px; box-sizing:border-box;">WINDY MAP<br><span style="font-size:30px; color:#a0aec0; margin-top:15px;">(INTERACTIVE VIEW ONLY)</span></div>';
-            } else if (radarViewport) {
-                // ใช้ภาพที่เตรียมไว้ล่วงหน้าแล้ว (Data URL) ไม่ต้องยิงเครือข่ายระหว่างแคปเจอร์อีก
-                console.log('RADAR_ONCLONE_USE_DATAURL', radarFetchResult.success);
+              } else if (radarViewport) {
                 if (radarFetchResult.success) {
-                    // ใช้ background-image แทน img tag เพราะ html2canvas บนมือถือเรนเดอร์ css background เสถียรกว่ามาก
-                    radarViewport.style.position = 'relative';
-                    radarViewport.style.overflow = 'hidden';
-                    radarViewport.innerHTML = `
-                        <div style="position: absolute; width: 200%; height: 200%; top: ${captureRadarTop}; left: ${captureRadarLeft}; background-image: url('${radarFetchResult.data}'); background-size: 100% 100%; background-repeat: no-repeat; border-radius: 10px;">
-                        </div>
-                    `;
+                  radarViewport.style.position = 'relative';
+                  radarViewport.style.overflow = 'hidden';
+                  radarViewport.innerHTML = `<div style="position: absolute; width: 200%; height: 200%; top: ${captureRadarTop}; left: ${captureRadarLeft}; background-image: url('${radarFetchResult.data}'); background-size: 100% 100%; background-repeat: no-repeat; border-radius: 10px;"></div>`;
                 } else {
-                    // โชว์สาเหตุ Error บนหน้าจอไปเลย จะได้รู้ว่ามือถือพังเพราะอะไร (Timeout, Network, etc.)
-                    radarViewport.innerHTML = `<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%; height:100%; background:#0b131e; color:#ff6b6b; font-size:24px; text-align:center; border-radius: 10px;">
-                        <span style="font-size: 40px; margin-bottom: 10px;">⚠️</span>
-                        <span>RADAR FAILED</span>
-                        <span style="font-size: 16px; color: #a0aec0; margin-top: 5px;">ERR: ${radarFetchResult.error}</span>
-                    </div>`;
+                  radarViewport.innerHTML = `<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%; height:100%; background:#0b131e; color:#ff6b6b; font-size:24px; text-align:center; border-radius: 10px;"><span style="font-size: 40px; margin-bottom: 10px;">⚠️</span><span>RADAR FAILED</span><span style="font-size: 16px; color: #a0aec0; margin-top: 5px;">ERR: ${radarFetchResult.error}</span></div>`;
                 }
+              }
             }
+          }
         }
-        // -----------------------------------------------------
-      }
+      };
+    }
+
+    const canvasToBlobAsync = (cv) => new Promise((resolve, reject) => {
+      cv.toBlob(b => b ? resolve(b) : reject(new Error('สร้างภาพไม่สำเร็จ')), 'image/png');
     });
-    
-    // คืนค่า Dropdown ให้กลับมาทำงานปกติบนหน้าเว็บหลัก
-    if (stSelect) { stSelect.setAttribute('data-html2canvas-ignore', 'true'); stSelect.classList.add('no-capture'); }
-    window.scrollTo(_px, _py);
-    console.log('RAW_CANVAS=', canvas.width + 'x' + canvas.height,
-                '| DPR=', window.devicePixelRatio,
-                '| VIEWPORT=', window.innerWidth);
-    
-    // เปิดใช้งานระบบ Crop ด้วยสีพื้นหลังที่ถูกต้อง
-    canvas = trimCanvasBottom(canvas, '#0b131e'); 
-    
-    console.log('FINAL_CANVAS=', canvas.width + 'x' + canvas.height);
-    const _expW = CAP_W * _scale, _expH = CAP_H * _scale;
-    console.log('CANVAS=', canvas.width, 'x', canvas.height,
-                '| EXPECTED_W=', _expW,
-                '| MATCH_W=', (Math.abs(canvas.width - _expW) < 40));
-    const pngDataUrl = canvas.toDataURL('image/png');
-    console.log('BRIEF_LEN=', pngDataUrl.length);
-    canvas.toBlob(function (blob) {
-      if (!blob) { alert('สร้างภาพไม่สำเร็จ'); return; }
-      if (window._briefUrl) URL.revokeObjectURL(window._briefUrl);
-      window._briefUrl  = URL.createObjectURL(blob);
-      window._briefBlob = blob;
-      window._briefExt  = 'png';
-      let imgEl = document.getElementById('briefing-preview-img');
-      if (!imgEl) {
-        imgEl = document.createElement('img');
-        imgEl.id = 'briefing-preview-img';
-        content.appendChild(imgEl);
+
+    try {
+      const capturedCards = [];
+      if (isTafMode) {
+        let cv1 = await html2canvas(target, buildCaptureOptions(1));
+        cv1 = trimCanvasBottom(cv1, '#0b131e');
+        capturedCards.push({ label: 'ใบที่ 1/2 : CHANDY TAF & RADAR MAP', suffix: 'TAF_1_MAP', blob: await canvasToBlobAsync(cv1) });
+
+        let cv2 = await html2canvas(target, buildCaptureOptions(2));
+        cv2 = trimCanvasBottom(cv2, '#0b131e');
+        capturedCards.push({ label: 'ใบที่ 2/2 : CHANDY AI WX REPORT', suffix: 'TAF_2_AI_REPORT', blob: await canvasToBlobAsync(cv2) });
+      } else {
+        let cv = await html2canvas(target, buildCaptureOptions(0));
+        cv = trimCanvasBottom(cv, '#0b131e');
+        capturedCards.push({ label: 'CHANDY METAR BRIEFING', suffix: 'METAR', blob: await canvasToBlobAsync(cv) });
       }
-      const loadingEl = content.querySelector('.bm-loading');
-      if (loadingEl) loadingEl.style.display = 'none';
-      imgEl.src = window._briefUrl;
-      imgEl.alt = 'ATC MET BRIEFING';
-      imgEl.setAttribute('draggable', 'true');
-      imgEl.style.display = '';
-      console.log('BLOB_KB=', Math.round(blob.size / 1024),
-                  '| PX=', canvas.width + 'x' + canvas.height);
+
+      if (stSelect) { stSelect.setAttribute('data-html2canvas-ignore', 'true'); stSelect.classList.add('no-capture'); }
+      window.scrollTo(_px, _py);
+
+      if (Array.isArray(window._briefCards)) {
+        window._briefCards.forEach(c => { if (c.url) URL.revokeObjectURL(c.url); });
+      }
+      window._briefCards = capturedCards.map(c => ({
+        label: c.label,
+        suffix: c.suffix,
+        blob: c.blob,
+        url: URL.createObjectURL(c.blob)
+      }));
+
+      content.innerHTML = '';
+      window._briefCards.forEach((card, idx) => {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'width:100%; display:flex; flex-direction:column; align-items:center; gap:6px;';
+        if (window._briefCards.length > 1) {
+          const cap = document.createElement('div');
+          cap.textContent = card.label;
+          cap.style.cssText = 'color:#f39c12; font-weight:bold; font-size:15px; letter-spacing:0.5px;';
+          wrap.appendChild(cap);
+        }
+        const imgEl = document.createElement('img');
+        imgEl.id = idx === 0 ? 'briefing-preview-img' : 'briefing-preview-img-' + (idx + 1);
+        imgEl.src = card.url;
+        imgEl.alt = card.label;
+        imgEl.style.cssText = 'max-width:100%; height:auto; border:2px solid #4fd1ff; border-radius:6px; -webkit-touch-callout:default;';
+        wrap.appendChild(imgEl);
+        content.appendChild(wrap);
+      });
+
+      const btn1 = document.getElementById('btn-save-brief-1');
+      const btn2 = document.getElementById('btn-save-brief-2');
+      if (btn1 && btn2) {
+        if (window._briefCards.length > 1) {
+          btn1.textContent = '💾 บันทึกใบที่ 1 (TAF + MAP)';
+          btn2.classList.remove('hide');
+        } else {
+          btn1.textContent = '💾 บันทึกภาพ';
+          btn2.classList.add('hide');
+        }
+      }
 
       const m = document.getElementById('briefing-modal');
       m.classList.add('active');
       m.style.display = 'flex';
-    }, 'image/png');
     } finally {
+      if (stSelect) { stSelect.setAttribute('data-html2canvas-ignore', 'true'); stSelect.classList.add('no-capture'); }
       if (isTafMode && mapEl && origMapStyle) {
         mapEl.style.width = origMapStyle.w;
         mapEl.style.height = origMapStyle.h;
@@ -4415,35 +4511,27 @@ async function generateBriefingImage() {
       uwBriefMode(false);
     }
   } catch (err) {
-    const _px = typeof _px !== 'undefined' ? _px : window.scrollX;
-    const _py = typeof _py !== 'undefined' ? _py : window.scrollY;
-    window.scrollTo(_px, _py);
+    window.scrollTo(0, 0);
     console.error('BRIEFING_ERROR:', err);
     uwBriefMode(false);
     alert(err.message);
-    const existImg = document.getElementById('briefing-preview-img');
-    content.innerHTML = '';
-    if (existImg) content.appendChild(existImg);
-    const errSpan = document.createElement('span');
-    errSpan.style.color = '#ff6b6b';
-    errSpan.innerHTML = 'เกิดข้อผิดพลาดในการสร้างภาพ: ' + err.message + '<br>(อาจเกิดจากภาพเรดาร์หรือโลโก้ไม่รองรับ CORS)';
-    content.insertBefore(errSpan, content.firstChild);
+    content.innerHTML = `<span style="color:#ff6b6b;">เกิดข้อผิดพลาดในการสร้างภาพ: ${err.message}</span>`;
     modal.classList.add('active');
-    modal.style.display = '';
+    modal.style.display = 'flex';
   }
 }
 
-async function saveBriefImage() {
-  const blob = window._briefBlob;
-  if (!blob) return;
-  const name = 'ATC_MET_' + new Date().toISOString().slice(0,16).replace(/[-:T]/g,'') + '.' + (window._briefExt || 'png');
-  const file = new File([blob], name, { type: 'image/' + (window._briefExt || 'png') });
+async function saveBriefImage(idx = 0) {
+  const card = window._briefCards && window._briefCards[idx];
+  if (!card || !card.blob) return;
+  const name = 'CHANDY_' + card.suffix + '_' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.png';
+  const file = new File([card.blob], name, { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: 'ATC MET BRIEFING' }); return; }
+    try { await navigator.share({ files: [file], title: card.label }); return; }
     catch (e) { if (e.name === 'AbortError') return; }
   }
   const a = document.createElement('a');
-  a.href = window._briefUrl;
+  a.href = card.url;
   a.download = name;
   document.body.appendChild(a);
   a.click();
@@ -4451,7 +4539,10 @@ async function saveBriefImage() {
 }
 
 function closeBriefingModal() {
-  if (window._briefUrl) { URL.revokeObjectURL(window._briefUrl); window._briefUrl = null; }
+  if (Array.isArray(window._briefCards)) {
+    window._briefCards.forEach(c => { if (c.url) URL.revokeObjectURL(c.url); });
+    window._briefCards = [];
+  }
   const modal = document.getElementById('briefing-modal');
   if (modal) {
     modal.classList.remove('active');
