@@ -37,33 +37,39 @@ jobs:
               timezoneId: 'Asia/Bangkok'
             });
 
-            // แปลง Blob เป็น JPG + ย่อความกว้างสูงสุด 1600px (ลดขนาดจาก ~6MB เหลือ ~200-350KB)
-            const readCardJpgB64 = async (index, maxWidth = 1600, quality = 0.85) => {
-              return await page.evaluate(async ({ idx, maxW, q }) => {
+            // คงเป็น PNG และย่อความกว้างเฉพาะกรณีภาพกว้างเกิน 2000px เพื่อคงความคมชัดของตัวอักษร
+            const readCardPngB64 = async (index, maxWidth = 2000) => {
+              return await page.evaluate(async ({ idx, maxW }) => {
                 const blob = window._briefCards[idx].blob;
                 const img = await createImageBitmap(blob);
                 let w = img.width;
                 let h = img.height;
-                if (w > maxW) {
-                  h = Math.round((h * maxW) / w);
-                  w = maxW;
+
+                if (w <= maxW) {
+                  img.close();
+                  return new Promise((resolve) => {
+                    const reader = new FileReader();
+                    reader.onloadend = () => resolve(reader.result.split(',')[1]);
+                    reader.readAsDataURL(blob);
+                  });
                 }
+
+                h = Math.round((h * maxW) / w);
+                w = maxW;
                 const canvas = document.createElement('canvas');
                 canvas.width = w;
                 canvas.height = h;
                 const ctx = canvas.getContext('2d');
-                ctx.fillStyle = '#0F172A';
-                ctx.fillRect(0, 0, w, h);
                 ctx.drawImage(img, 0, 0, w, h);
                 img.close();
-                return canvas.toDataURL('image/jpeg', q).split(',')[1];
-              }, { idx: index, maxW: maxWidth, q: quality });
+                return canvas.toDataURL('image/png').split(',')[1];
+              }, { idx: index, maxW: maxWidth });
             };
 
             const saveCard = async (index, outPath) => {
-              const buf = Buffer.from(await readCardJpgB64(index), 'base64');
+              const buf = Buffer.from(await readCardPngB64(index), 'base64');
               fs.writeFileSync(outPath, buf);
-              console.log(`✅ บันทึก ${outPath} สำเร็จ (${(buf.length / 1024).toFixed(1)} KB)`);
+              console.log(`✅ บันทึก ${outPath} ก่อนบีบอัด: ${(buf.length / 1024 / 1024).toFixed(2)} MB`);
             };
 
             console.log('1. กำลังเปิดหน้า Dashboard...');
@@ -87,7 +93,7 @@ jobs:
             });
             await page.waitForTimeout(4000);
 
-            // กดสร้างภาพ METAR (ใบเดียว -> JPG)
+            // กดสร้างภาพ METAR (ใบเดียว)
             console.log('3. กำลังสร้างการ์ด METAR VTMM...');
             await page.evaluate(() => {
               window._briefCards = [];
@@ -100,7 +106,7 @@ jobs:
               { timeout: 60000 }
             );
 
-            await saveCard(0, 'wx_out/metar_vtmm.jpg');
+            await saveCard(0, 'wx_out/metar_vtmm.png');
 
             // ปิด Modal แล้วสลับไปโหมด TAF
             await page.evaluate(() => {
@@ -116,7 +122,7 @@ jobs:
             }, { timeout: 45000 }).catch(() => console.log('⚠️ รอ AI timeout, ดำเนินการแคปต่อ...'));
             await page.waitForTimeout(5000);
 
-            // กดสร้างภาพ TAF (แยก 2 ใบ: ใบที่ 1 TAF+Map, ใบที่ 2 AI WX Report -> JPG ทั้งคู่)
+            // กดสร้างภาพ TAF (แยก 2 ใบ: ใบที่ 1 TAF+Map, ใบที่ 2 AI WX Report)
             console.log('5. กำลังสร้างการ์ด TAF VTMM (2 ใบ)...');
             await page.evaluate(() => {
               window._briefCards = [];
@@ -130,13 +136,22 @@ jobs:
               { timeout: 60000 }
             );
 
-            await saveCard(0, 'wx_out/taf_vtmm.jpg');
-            await saveCard(1, 'wx_out/taf_ai_vtmm.jpg');
+            await saveCard(0, 'wx_out/taf_vtmm.png');
+            await saveCard(1, 'wx_out/taf_ai_vtmm.png');
 
             await browser.close();
           })();
           EOF
           node run_capture.js
+
+      - name: Compress PNG images (High Quality ~1-2 MB)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq pngquant
+          for f in wx_out/*.png; do
+            pngquant --force --ext .png --quality=75-95 --speed 1 --skip-if-larger "$f" || true
+          done
+          echo "=== ขนาดไฟล์หลังบีบอัด ==="
+          ls -lh wx_out/*.png
 
       - name: Push to orphan branch wx-cards (Auto-delete old files & history)
         run: |
@@ -145,7 +160,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout -b wx-cards
-          git add metar_vtmm.jpg taf_vtmm.jpg taf_ai_vtmm.jpg
-          git commit -m "Update VTMM METAR & TAF (JPG optimized) auto-cleanup"
+          git add metar_vtmm.png taf_vtmm.png taf_ai_vtmm.png
+          git commit -m "Update VTMM METAR & TAF (PNG compressed) auto-cleanup"
           git remote add origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
           git push --force origin wx-cards
