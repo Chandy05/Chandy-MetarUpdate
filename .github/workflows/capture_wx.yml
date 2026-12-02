@@ -37,15 +37,33 @@ jobs:
               timezoneId: 'Asia/Bangkok'
             });
 
-            const readCardB64 = async (index) => {
-              return await page.evaluate(async (idx) => {
+            // แปลง Blob เป็น JPG + ย่อความกว้างสูงสุด 1600px (ลดขนาดจาก ~6MB เหลือ ~200-350KB)
+            const readCardJpgB64 = async (index, maxWidth = 1600, quality = 0.85) => {
+              return await page.evaluate(async ({ idx, maxW, q }) => {
                 const blob = window._briefCards[idx].blob;
-                return new Promise((resolve) => {
-                  const reader = new FileReader();
-                  reader.onloadend = () => resolve(reader.result.split(',')[1]);
-                  reader.readAsDataURL(blob);
-                });
-              }, index);
+                const img = await createImageBitmap(blob);
+                let w = img.width;
+                let h = img.height;
+                if (w > maxW) {
+                  h = Math.round((h * maxW) / w);
+                  w = maxW;
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#0F172A';
+                ctx.fillRect(0, 0, w, h);
+                ctx.drawImage(img, 0, 0, w, h);
+                img.close();
+                return canvas.toDataURL('image/jpeg', q).split(',')[1];
+              }, { idx: index, maxW: maxWidth, q: quality });
+            };
+
+            const saveCard = async (index, outPath) => {
+              const buf = Buffer.from(await readCardJpgB64(index), 'base64');
+              fs.writeFileSync(outPath, buf);
+              console.log(`✅ บันทึก ${outPath} สำเร็จ (${(buf.length / 1024).toFixed(1)} KB)`);
             };
 
             console.log('1. กำลังเปิดหน้า Dashboard...');
@@ -69,7 +87,7 @@ jobs:
             });
             await page.waitForTimeout(4000);
 
-            // กดสร้างภาพ METAR (ใบเดียว)
+            // กดสร้างภาพ METAR (ใบเดียว -> JPG)
             console.log('3. กำลังสร้างการ์ด METAR VTMM...');
             await page.evaluate(() => {
               window._briefCards = [];
@@ -82,8 +100,7 @@ jobs:
               { timeout: 60000 }
             );
 
-            fs.writeFileSync('wx_out/metar_vtmm.png', Buffer.from(await readCardB64(0), 'base64'));
-            console.log('✅ บันทึก metar_vtmm.png สำเร็จ');
+            await saveCard(0, 'wx_out/metar_vtmm.jpg');
 
             // ปิด Modal แล้วสลับไปโหมด TAF
             await page.evaluate(() => {
@@ -99,7 +116,7 @@ jobs:
             }, { timeout: 45000 }).catch(() => console.log('⚠️ รอ AI timeout, ดำเนินการแคปต่อ...'));
             await page.waitForTimeout(5000);
 
-            // กดสร้างภาพ TAF (แยก 2 ใบ: ใบที่ 1 TAF+Map, ใบที่ 2 AI WX Report)
+            // กดสร้างภาพ TAF (แยก 2 ใบ: ใบที่ 1 TAF+Map, ใบที่ 2 AI WX Report -> JPG ทั้งคู่)
             console.log('5. กำลังสร้างการ์ด TAF VTMM (2 ใบ)...');
             await page.evaluate(() => {
               window._briefCards = [];
@@ -113,9 +130,8 @@ jobs:
               { timeout: 60000 }
             );
 
-            fs.writeFileSync('wx_out/taf_vtmm.png', Buffer.from(await readCardB64(0), 'base64'));
-            fs.writeFileSync('wx_out/taf_ai_vtmm.png', Buffer.from(await readCardB64(1), 'base64'));
-            console.log('✅ บันทึก taf_vtmm.png และ taf_ai_vtmm.png สำเร็จ');
+            await saveCard(0, 'wx_out/taf_vtmm.jpg');
+            await saveCard(1, 'wx_out/taf_ai_vtmm.jpg');
 
             await browser.close();
           })();
@@ -129,7 +145,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout -b wx-cards
-          git add metar_vtmm.png taf_vtmm.png taf_ai_vtmm.png
-          git commit -m "Update VTMM METAR & TAF (2 cards) auto-cleanup"
+          git add metar_vtmm.jpg taf_vtmm.jpg taf_ai_vtmm.jpg
+          git commit -m "Update VTMM METAR & TAF (JPG optimized) auto-cleanup"
           git remote add origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
           git push --force origin wx-cards
