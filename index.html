@@ -1185,7 +1185,7 @@ input.atc-time24.invalid { border-color: #e53e3e !important; }
                             </table>
                         </div>
                         <div style="flex: 1; display: flex; flex-direction: column; min-height: 0;">
-                            <div style="flex-shrink: 0; color: #facc15; font-size: 1.3vw; font-weight: bold; margin-bottom: 8px; border-bottom: 1px dashed #4a5568; padding-bottom: 5px; text-align: right;">NOTAM</div>
+                            <div id="mission-notam-header" style="flex-shrink: 0; color: #facc15; font-size: 1.3vw; font-weight: bold; margin-bottom: 8px; border-bottom: 1px dashed #4a5568; padding-bottom: 5px; text-align: right;">NOTAM</div>
                             <div id="mission-notam-text" style="flex: 1; overflow-y: auto; color: #e2e8f0; font-size: 1.1vw; white-space: pre-wrap; line-height: 1.6; font-family: 'Consolas', monospace; padding-right: 5px;"></div>
                         </div>
                     </div>
@@ -4074,7 +4074,10 @@ function renderTafTimeline(tafRaw) {
 
         // โหลดข้อมูล Mission อัตโนมัติ และรองรับการเปิดโหมด TAF ผ่านลิงก์ (?mode=taf)
         window.addEventListener('DOMContentLoaded', () => {
-            if(typeof fetchMissionData === 'function') fetchMissionData();
+            if(typeof fetchMissionData === 'function') {
+                fetchMissionData();
+                setInterval(() => fetchMissionData(true), 10 * 60 * 1000);
+            }
             const params = new URLSearchParams(window.location.search);
             if ((params.get('mode') || '').toUpperCase() === 'TAF' && typeof setWxMode === 'function') {
                 setWxMode('TAF');
@@ -5083,38 +5086,53 @@ function uwRender(){
             }
         }
 
-        async function fetchMissionData() {
+        function formatThaiDateSlash_(ymd) {
+            if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(String(ymd))) return '--';
+            const p = String(ymd).split('-');
+            return p[2] + '/' + p[1] + '/' + (parseInt(p[0], 10) + 543);
+        }
+
+        async function fetchMissionData(silent) {
             if(GAS_MISSION_API_URL.includes("YOUR_SCRIPT_ID")) {
                 document.getElementById('mission-loading').innerHTML = '<span style="color:#ff3333;">⚠️ กรุณาตั้งค่า GAS_MISSION_API_URL ในโค้ดก่อนใช้งาน</span>';
                 return;
             }
             
-            document.getElementById('mission-loading').classList.remove('hide');
-            document.getElementById('mission-loading').innerText = 'กำลังเชื่อมต่อฐานข้อมูล... ⏳';
-            document.getElementById('mission-content').classList.add('hide');
+            if (!silent) {
+                document.getElementById('mission-loading').classList.remove('hide');
+                document.getElementById('mission-loading').innerText = 'กำลังเชื่อมต่อฐานข้อมูล... ⏳';
+                document.getElementById('mission-content').classList.add('hide');
+            }
 
             try {
-                // ยิง API แบบ Allow Cross-Origin Redirect (ใช้เงื่อนไขของ Google Script)
-                const response = await fetch(GAS_MISSION_API_URL + "?action=GET_TODAY_MISSION");
+                // ยิง API แบบ Allow Cross-Origin Redirect (พร้อมกัน Browser Cache)
+                const response = await fetch(GAS_MISSION_API_URL + "?action=GET_TODAY_MISSION&t=" + Date.now());
                 const result = await response.json();
                 
                 if(result && result.success) {
                     const dateStr = result.date;
                     const dataObj = result.missionData || {};
+                    const notamObj = result.notamData || {};
                     const timeSlots = result.timeSlots || [];
                     const missions = dataObj.missions || Array(timeSlots.length).fill("");
                     const isNoMission = dataObj.isNoMission || false;
                     const noMissionText = dataObj.noMissionText || "ไม่มีภารกิจการบิน";
-                    let parsedNotam = dataObj.parsedNotam || "ไม่มีข้อมูล NOTAM/ภารกิจ";
-                    
-                    // ล้างคำว่า "ไม่มี NOTAM บริเวณสนามฝึกใช้อาวุธทางอากาศ" ออกถ้าว่างจริง จะได้ไม่ดูรก
-                    if (parsedNotam.includes("ไม่มี NOTAM")) parsedNotam = "-";
 
-                    const d = new Date(dateStr);
-                    const displayDate = ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + (d.getFullYear() + 543);
-                    document.getElementById('mission-date-label').innerText = displayDate;
+                    let parsedNotam = (notamObj.parsedNotam && notamObj.parsedNotam.trim())
+                        ? notamObj.parsedNotam.trim()
+                        : ((dataObj.parsedNotam && dataObj.parsedNotam.trim()) ? dataObj.parsedNotam.trim() : '');
+                    const pinkText = (notamObj.pinkAwyInfo && notamObj.pinkAwyInfo.trim()) ? notamObj.pinkAwyInfo.trim() : '';
 
-                    // สร้างตารางโครงสร้างสว่างแบบบีบอัดความกว้าง
+                    document.getElementById('mission-date-label').innerText = formatThaiDateSlash_(dateStr);
+
+                    // แสดงวันที่ของข่าว NOTAM ที่หัวข้อ NOTAM (กรณีวัน NOTAM จากบอทเป็นวันใหม่กว่าตารางบิน)
+                    const notamHdr = document.getElementById('mission-notam-header');
+                    if (notamHdr) {
+                        const nDateLabel = notamObj.date ? formatThaiDateSlash_(notamObj.date) : '';
+                        notamHdr.innerText = nDateLabel ? ('NOTAM (' + nDateLabel + ')') : 'NOTAM';
+                    }
+
+                    // สร้างตารางโครงสร้างสว่างแบบบีบอัดความกว้าง (แสดงตามที่ จนท. กดส่ง)
                     let headHtml = '<tr>';
                     timeSlots.forEach(t => { headHtml += `<th style="border: 1px solid #ffffff; padding: 4px 1px; background: rgba(255,255,255,0.15); font-size: 0.95vw; line-height: 1.1;">${t.start}<br>${t.end}</th>`; });
                     headHtml += '</tr>';
@@ -5131,7 +5149,20 @@ function uwRender(){
                     bodyHtml += '</tr>';
                     document.getElementById('mission-table-body').innerHTML = bodyHtml;
 
-                    document.getElementById('mission-notam-text').innerText = parsedNotam;
+                    const notamEl = document.getElementById('mission-notam-text');
+                    if (!parsedNotam && !pinkText) {
+                        notamEl.style.color = '#94a3b8';
+                        notamEl.innerText = 'ไม่มีข้อมูล NOTAM';
+                    } else {
+                        let finalText = parsedNotam;
+                        if (pinkText) {
+                            finalText = (finalText && !finalText.includes('ไม่มี NOTAM'))
+                                ? (finalText + '\n\n[PINK AIRWAY]\n' + pinkText)
+                                : ('[PINK AIRWAY]\n' + pinkText);
+                        }
+                        notamEl.style.color = finalText.includes('ไม่มี NOTAM') ? '#22c55e' : '#e2e8f0';
+                        notamEl.innerText = finalText;
+                    }
 
                     document.getElementById('mission-loading').classList.add('hide');
                     document.getElementById('mission-content').classList.remove('hide');
@@ -5140,7 +5171,9 @@ function uwRender(){
                 }
             } catch (error) {
                 console.error("Mission Fetch Error:", error);
-                document.getElementById('mission-loading').innerHTML = `<span style="color:#ff3333;">❌ ขัดข้อง: ${error.message}<br>โปรดตรวจสอบ URL หรือกด REFRESH</span>`;
+                if (!silent) {
+                    document.getElementById('mission-loading').innerHTML = `<span style="color:#ff3333;">❌ ขัดข้อง: ${error.message}<br>โปรดตรวจสอบ URL หรือกด REFRESH</span>`;
+                }
             }
         }
 
