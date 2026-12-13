@@ -1326,6 +1326,7 @@ input.atc-time24.invalid { border-color: #e53e3e !important; }
 
         const apiUrl = 'https://weather.rtaf.mi.th/api/v1/metar/desktop/getMetarAllStationJSON';
         const tafApiUrl = 'https://weather.rtaf.mi.th/api/v1/taf/desktop/getTafJSON';
+        const GAS_MISSION_API_URL = "https://script.google.com/macros/s/AKfycbz4-u9vND4fwV3_dZmCAKtObxDgca4wdKTB9xYougyTVvxXVJmFsfkI4R_VOHkIldFQuw/exec";
         let cachedDatabaseText = ""; let cachedTafText = ""; 
         let rtafOnline = false; let hasLoadedWxOnce = false;
         let manualWxData = null;
@@ -3947,9 +3948,11 @@ function renderTafTimeline(tafRaw) {
                     .catch(err => ({ ok: false, text: '', err })),
                 fetchManualWxFromGas_()
             ]).then(([metarRes, tafRes, manualRes]) => {
-                rtafOnline = Boolean(metarRes.ok && metarRes.text);
-                cachedDatabaseText = rtafOnline ? metarRes.text : '';
-                cachedTafText = (tafRes.ok && tafRes.text) ? tafRes.text : '';
+                const hasValidRtafMetar = Boolean(metarRes.ok && metarRes.text && metarRes.text.length > 20 && /VT[A-Z]{2}/.test(metarRes.text));
+                const hasValidRtafTaf = Boolean(tafRes.ok && tafRes.text && tafRes.text.length > 20 && /VT[A-Z]{2}/.test(tafRes.text));
+                rtafOnline = hasValidRtafMetar;
+                cachedDatabaseText = hasValidRtafMetar ? metarRes.text : '';
+                cachedTafText = hasValidRtafTaf ? tafRes.text : '';
                 if (manualRes !== null) manualWxData = manualRes;
                 hasLoadedWxOnce = true;
 
@@ -5048,8 +5051,7 @@ function uwRender(){
 }
 
 /* ---- 4.7 แท็บแผนที่ Windy & Panel 3 Switching ---- */
-// === ⚠️ นำ Web App URL ของ Google Apps Script มาใส่ตรงนี้ ⚠️ ===
-        const GAS_MISSION_API_URL = "https://script.google.com/macros/s/AKfycbz4-u9vND4fwV3_dZmCAKtObxDgca4wdKTB9xYougyTVvxXVJmFsfkI4R_VOHkIldFQuw/exec";
+// (ใช้ GAS_MISSION_API_URL ที่ประกาศไว้ด้านบนร่วมกัน)
 
         function switchPanelTab(tabName) {
             document.getElementById('tab-radar').classList.remove('active');
