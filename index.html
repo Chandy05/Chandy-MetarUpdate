@@ -1237,6 +1237,21 @@ input.atc-time24.invalid { border-color: #e53e3e !important; }
         </div>
     </div>
 
+    <!-- Modal แจ้งเตือน WARNING จาก จนท.ข่าวอากาศ (ให้หอฯ กดรับทราบ) -->
+    <div id="tower-warning-modal" class="fullscreen-modal hide no-capture" data-html2canvas-ignore="true" style="z-index: 4500; background: rgba(20, 4, 8, 0.92);">
+        <div style="width: 92%; max-width: 780px; background: linear-gradient(180deg, #2b080e 0%, #140b16 100%); border: 4px solid #ff3333; border-radius: 14px; overflow: hidden; box-shadow: 0 0 40px rgba(255, 51, 51, 0.65); font-family: 'IBM Plex Sans Thai', 'Consolas', sans-serif;">
+            <div style="background: linear-gradient(90deg, #991b1b 0%, #dc2626 50%, #991b1b 100%); padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #facc15;">
+                <div style="color: #ffffff; font-size: clamp(18px, 2vw, 28px); font-weight: 800; letter-spacing: 0.5px;">🚨 AERODROME WARNING — VTMM</div>
+                <span style="background: #facc15; color: #1a1a1a; padding: 3px 10px; border-radius: 6px; font-weight: 800; font-size: clamp(12px, 1vw, 15px);">CHANDY WX</span>
+            </div>
+            <div style="padding: 24px 28px;">
+                <div id="tower-warning-body" style="background: rgba(0, 0, 0, 0.45); border-left: 6px solid #facc15; border-radius: 8px; padding: 18px 20px; color: #ffffff; font-size: clamp(18px, 1.8vw, 26px); font-weight: 700; line-height: 1.6; white-space: pre-wrap; word-break: break-word; max-height: 48vh; overflow-y: auto;"></div>
+                <div id="tower-warning-meta" style="margin-top: 14px; color: #fca5a5; font-size: clamp(12px, 1.05vw, 16px); font-weight: 600; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;"></div>
+                <button type="button" onclick="acknowledgeTowerWarning()" style="margin-top: 20px; width: 100%; padding: 16px; background: linear-gradient(90deg, #16a34a 0%, #22c55e 100%); color: #04130a; border: none; border-radius: 10px; font-size: clamp(16px, 1.6vw, 22px); font-weight: 800; cursor: pointer; box-shadow: 0 4px 18px rgba(34, 197, 94, 0.45);">✅ รับทราบข้อความแจ้งเตือน (ACKNOWLEDGE)</button>
+            </div>
+        </div>
+    </div>
+
     <div id="overlay" class="overlay-msg">CONNECTING TO MET BASE... ⏳</div>
 
     <script>
@@ -1312,6 +1327,8 @@ input.atc-time24.invalid { border-color: #e53e3e !important; }
         const apiUrl = 'https://weather.rtaf.mi.th/api/v1/metar/desktop/getMetarAllStationJSON';
         const tafApiUrl = 'https://weather.rtaf.mi.th/api/v1/taf/desktop/getTafJSON';
         let cachedDatabaseText = ""; let cachedTafText = ""; 
+        let rtafOnline = false; let hasLoadedWxOnce = false;
+        let manualWxData = null;
         let currentParsedData = null; let currentWxMode = 'METAR';
 
         const wxDictionary = { 'HZ': 'หมอกแดด', 'BR': 'ในหมอก', 'FG': 'หมอกหนา', 'RA': 'มีฝน', '-RA': 'ฝนเบา', '+RA': 'ฝนหนัก', 'TS': 'ฝนฟ้าคะนอง', 'VCSH': 'ฝนระยะไกล', 'VCTS': 'ฝนฟ้าคะนองระยะไกล', 'DZ': 'ฝนละออง', 'SHRA': 'ฝนซู่' };
@@ -1532,12 +1549,11 @@ function renderTafTimeline(tafRaw) {
             container.setAttribute('data-cols', String(cols));
             container.innerHTML = html;
         }
-// --- ฟังก์ชันดึงข้อมูล METAR/TAF จาก JSON อย่างถูกต้อง ---
-        function extractWxData(rawJsonStr, station, mode) {
+// --- ฟังก์ชันดึงข้อมูล METAR/TAF จาก JSON อย่างถูกต้อง (พร้อม Fallback ข่าวสำรอง VTMM จาก จนท.ข่าวอากาศ) ---
+        function extractRtafOnlyWxData_(rawJsonStr, station, mode) {
             if (!rawJsonStr) return null;
             try {
                 const data = JSON.parse(rawJsonStr);
-                // API ของ ทอ. มักจะคืนค่าเป็น Array
                 if (Array.isArray(data)) {
                     const stnData = data.find(item => item.StationId === station || item.Station === station || item.station === station);
                     if (stnData) {
@@ -1548,8 +1564,6 @@ function renderTafTimeline(tafRaw) {
             } catch (e) {
                 console.warn("JSON Parse fallback to Regex");
             }
-            
-            // กรณีระบบ API เปลี่ยนรูปแบบ (Fallback) ดึงเฉพาะข้อความที่ขึ้นด้วย รหัสสถานี และ ลงท้ายด้วย = หรือสถานีถัดไป
             const regex = new RegExp(`"${station}\\s+\\d{6}Z[\\s\\S]*?"`, 'g');
             const matches = rawJsonStr.match(regex);
             if (matches) {
@@ -1558,16 +1572,123 @@ function renderTafTimeline(tafRaw) {
             return null;
         }
 
+        function extractWxData(rawJsonStr, station, mode) {
+            // 1. ยึดข้อมูลจากเว็บกองข่าวอากาศก่อนเสมอ (กลับระบบปกติอัตโนมัติเมื่อเว็บ ทอ. ใช้งานได้)
+            const rtafStr = extractRtafOnlyWxData_(rawJsonStr, station, mode);
+            if (rtafStr) return rtafStr;
+
+            // 2. Fallback: เฉพาะ VTMM ใช้ข้อมูลสำรองที่ จนท.ข่าวอากาศกรอกไว้
+            if (station === 'VTMM' && manualWxData) {
+                const mVal = (mode === 'TAF') ? manualWxData.taf : manualWxData.metar;
+                if (mVal && mVal.trim()) {
+                    return mVal.replace(/\r\n|\n|\r/g, ' ').replace(/\s+/g, ' ').trim();
+                }
+            }
+            return null;
+        }
+
+        function isUsingManualWx_(station, mode) {
+            if (station !== 'VTMM' || !manualWxData) return false;
+            const rtafSrc = (mode === 'TAF') ? cachedTafText : cachedDatabaseText;
+            if (extractRtafOnlyWxData_(rtafSrc, station, mode)) return false;
+            const mVal = (mode === 'TAF') ? manualWxData.taf : manualWxData.metar;
+            return Boolean(mVal && mVal.trim());
+        }
+
+        function escapeWxHtml_(str) {
+            return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
         function updateRawTextDisplay(station, rawMetarStr) {
             const rawEl = document.getElementById('raw-metar');
             if (currentWxMode === 'METAR') {
-                if (!rawMetarStr) { rawEl.innerHTML = `<span style="color:red;">NO METAR DATA AVAILABLE FOR ${station}</span>`; } 
-                else { rawEl.innerText = rawMetarStr; }
+                if (!rawMetarStr) {
+                    if (!rtafOnline && station === 'VTMM') {
+                        rawEl.innerHTML = `<span style="color:#ff5555; font-weight:bold;">⚠️ ติดต่อ จนท.ข่าวอากาศสนามฝึกฯ เพื่อใส่ข้อมูล</span>`;
+                    } else {
+                        rawEl.innerHTML = `<span style="color:red;">NO METAR DATA AVAILABLE FOR ${station}</span>`;
+                    }
+                } else if (isUsingManualWx_(station, 'METAR')) {
+                    rawEl.innerHTML = `<span style="background:#f39c12; color:#000; padding:1px 6px; border-radius:4px; font-weight:bold; margin-right:8px;">MANUAL WX</span>${escapeWxHtml_(rawMetarStr)}`;
+                } else {
+                    rawEl.innerText = rawMetarStr;
+                }
             } else {
-                if (!cachedTafText) { rawEl.innerHTML = `<span style="color:red;">AWAITING TAF DATA...</span>`; return; }
                 const cleanTaf = extractWxData(cachedTafText, station, 'TAF');
-                if (!cleanTaf) { rawEl.innerHTML = `<span style="color:red;">NO TAF DATA AVAILABLE FOR ${station}</span>`; } 
-                else { rawEl.innerText = cleanTaf; }
+                if (!cleanTaf) {
+                    if (!rtafOnline && station === 'VTMM') {
+                        rawEl.innerHTML = `<span style="color:#ff5555; font-weight:bold;">⚠️ ติดต่อ จนท.ข่าวอากาศสนามฝึกฯ เพื่อใส่ข้อมูล</span>`;
+                    } else {
+                        rawEl.innerHTML = `<span style="color:red;">NO TAF DATA AVAILABLE FOR ${station}</span>`;
+                    }
+                } else if (isUsingManualWx_(station, 'TAF')) {
+                    rawEl.innerHTML = `<span style="background:#f39c12; color:#000; padding:1px 6px; border-radius:4px; font-weight:bold; margin-right:8px;">MANUAL WX</span>${escapeWxHtml_(cleanTaf)}`;
+                } else {
+                    rawEl.innerText = cleanTaf;
+                }
+            }
+        }
+
+        // --- จัดการกล่องเตือนใต้เข็มทิศ (#caution-box) และหน้าต่างการ์ด WARNING บนหอฯ ---
+        function updateCautionBox_(station, metarCautions) {
+            const cautionBox = document.getElementById('caution-box');
+            if (!cautionBox) return;
+            const manualWarn = (station === 'VTMM' && manualWxData && manualWxData.warning)
+                ? manualWxData.warning.trim() : '';
+            const parts = [];
+            if (manualWarn) parts.push(`🚨 WX WARNING: ${escapeWxHtml_(manualWarn)}`);
+            if (Array.isArray(metarCautions) && metarCautions.length > 0) {
+                parts.push(`⚠️ WARNING: ${escapeWxHtml_(metarCautions.join(', '))}`);
+            }
+            if (parts.length > 0) {
+                cautionBox.style.whiteSpace = 'pre-wrap';
+                cautionBox.style.wordBreak = 'break-word';
+                cautionBox.innerHTML = parts.join('<br>');
+                cautionBox.classList.remove('hide');
+                if (manualWarn) {
+                    cautionBox.style.cursor = 'pointer';
+                    cautionBox.title = 'คลิกเพื่อเปิดดูการ์ด AERODROME WARNING';
+                    cautionBox.onclick = () => openTowerWarningModal_(true);
+                } else {
+                    cautionBox.style.cursor = 'default';
+                    cautionBox.title = '';
+                    cautionBox.onclick = null;
+                }
+            } else {
+                cautionBox.classList.add('hide');
+                cautionBox.onclick = null;
+            }
+        }
+
+        function openTowerWarningModal_(forceOpen) {
+            const modal = document.getElementById('tower-warning-modal');
+            const bodyEl = document.getElementById('tower-warning-body');
+            const metaEl = document.getElementById('tower-warning-meta');
+            if (!modal || !bodyEl || !metaEl) return;
+
+            const station = document.getElementById('station-select') ? document.getElementById('station-select').value : 'VTMM';
+            const hasWarn = (station === 'VTMM' && manualWxData && manualWxData.warning && manualWxData.warning.trim() !== '');
+            if (!hasWarn) {
+                modal.classList.add('hide');
+                return;
+            }
+            const warnKey = manualWxData.warningId || manualWxData.warningUpdatedAt || manualWxData.warning;
+            const ackedKey = localStorage.getItem('chandy_ack_warning_id') || '';
+
+            // โหมดบอทแคปภาพอัตโนมัติ (Playwright/WebDriver) ไม่ต้องเด้งทับหน้าหลัก
+            if (!forceOpen && (navigator.webdriver || ackedKey === warnKey)) return;
+
+            bodyEl.textContent = manualWxData.warning.trim();
+            metaEl.innerHTML = `<span>🕒 อัปเดต: ${escapeWxHtml_(manualWxData.warningUpdatedAt || manualWxData.updatedAt || '-')}</span><span>👤 โดย: ${escapeWxHtml_(manualWxData.updatedBy || 'จนท.ข่าวอากาศ')}</span>`;
+            modal.classList.remove('hide');
+        }
+
+        function acknowledgeTowerWarning() {
+            const modal = document.getElementById('tower-warning-modal');
+            if (modal) modal.classList.add('hide');
+            if (manualWxData && manualWxData.warning) {
+                const warnKey = manualWxData.warningId || manualWxData.warningUpdatedAt || manualWxData.warning;
+                try { localStorage.setItem('chandy_ack_warning_id', warnKey); } catch (e) {}
             }
         }
         
@@ -1711,16 +1832,21 @@ function renderTafTimeline(tafRaw) {
         }
 
         function renderDashboard() { 
-            if (!cachedDatabaseText) return; 
+            if (!hasLoadedWxOnce && !cachedDatabaseText && !manualWxData) return; 
             const selectedStation = document.getElementById('station-select').value; 
             loadUpperWind(selectedStation);
 
-            // ระบุโหมดเป็น METAR
+            // ระบุโหมดเป็น METAR / TAF (มี Fallback VTMM อัตโนมัติใน extractWxData)
             const rawMetar = extractWxData(cachedDatabaseText, selectedStation, 'METAR');
-            
-            if (cachedTafText) {
-                const cleanTafEarly = extractWxData(cachedTafText, selectedStation, 'TAF');
+            const cleanTafEarly = extractWxData(cachedTafText, selectedStation, 'TAF');
+            if (cleanTafEarly) {
                 renderTafTimeline(cleanTafEarly);
+            } else if (!rtafOnline && selectedStation === 'VTMM') {
+                const container = document.getElementById('taf-timeline-container');
+                if (container) {
+                    container.setAttribute('data-cols', '1');
+                    container.innerHTML = '<div class="taf-empty-banner">⚠️ ติดต่อ จนท.ข่าวอากาศสนามฝึกฯ เพื่อใส่ข้อมูล</div>';
+                }
             } else {
                 renderTafTimeline(null);
             }
@@ -1747,8 +1873,7 @@ function renderTafTimeline(tafRaw) {
                 if (needleBox) needleBox.style.opacity = '0';
                 const gustAlert = document.getElementById('gust-alert');
                 if (gustAlert) gustAlert.innerText = '';
-                const cautionBox = document.getElementById('caution-box');
-                if (cautionBox) cautionBox.classList.add('hide');
+                updateCautionBox_(selectedStation, []);
                 
                 const flightRuleText = document.getElementById('flight-rule-text');
                 if (flightRuleText) {
@@ -1757,19 +1882,11 @@ function renderTafTimeline(tafRaw) {
                 }
 
                 currentParsedData = null; 
+                openTowerWarningModal_(false);
                 return; 
             } 
             
-            updateRawTextDisplay(selectedStation, rawMetar); 
-            
-            if(cachedTafText) {
-                const cleanTaf = extractWxData(cachedTafText, selectedStation, 'TAF');
-                if(cleanTaf) {
-                    renderTafTimeline(cleanTaf);
-                } else {
-                    document.getElementById('taf-timeline-container').innerHTML = '<div style="color:#ff3333; text-align:center; font-weight:bold; margin-top:30px; font-size:1.5vw;">NO TAF DATA FOR THIS STATION</div>';
-                }
-            }
+            updateRawTextDisplay(selectedStation, rawMetar);
             
             try { 
                 const pData = parseMetar(rawMetar); currentParsedData = pData; 
@@ -1816,11 +1933,8 @@ function renderTafTimeline(tafRaw) {
                     else { windDirText.innerText = pData.windDir + '°'; if (needleBox) { needleBox.style.opacity = '1'; needleBox.style.transform = `rotate(${pData.windDir}deg)`; } } 
                 }
                 
-                const cautionBox = document.getElementById('caution-box'); 
-                if (cautionBox) {
-                    if (pData.caution.length > 0) { cautionBox.innerHTML = `⚠️ WARNING: ${pData.caution.join(', ')}`; cautionBox.classList.remove('hide'); } 
-                    else { cautionBox.classList.add('hide'); } 
-                }
+                updateCautionBox_(selectedStation, pData.caution);
+                openTowerWarningModal_(false);
             } catch (parseError) { console.error(parseError); } 
         }
 
@@ -3793,24 +3907,73 @@ function renderTafTimeline(tafRaw) {
 
         // Removed checkAIPrediction() to clear dead code. 5-Pillar Engine handles this now.
         
+        async function fetchWithTimeout_(url, options, timeoutMs) {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), timeoutMs || 8000);
+            try {
+                return await fetch(url, Object.assign({}, options || {}, { signal: ctrl.signal }));
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        async function fetchManualWxFromGas_() {
+            if (typeof GAS_MISSION_API_URL === 'undefined' || !GAS_MISSION_API_URL || GAS_MISSION_API_URL.includes('YOUR_SCRIPT_ID')) {
+                return null;
+            }
+            try {
+                const res = await fetchWithTimeout_(GAS_MISSION_API_URL + '?action=GET_MANUAL_WX&t=' + Date.now(), { method: 'GET' }, 10000);
+                if (!res.ok) return null;
+                const json = await res.json();
+                return (json && json.success && json.data) ? json.data : null;
+            } catch (e) {
+                console.warn('Manual WX Fetch Warning:', e);
+                return null;
+            }
+        }
+
         function fetchWeatherData() { 
-            const overlay = document.getElementById('overlay'); if(!cachedDatabaseText) overlay.classList.remove('hide'); 
+            const overlay = document.getElementById('overlay');
+            if (!hasLoadedWxOnce) overlay.classList.remove('hide'); 
             
             Promise.all([
-                fetch(apiUrl, { method: 'POST', headers: { 'Accept': '*/*' } }).then(r => { if (!r.ok) throw new Error('METAR HTTP ' + r.status); return r.text(); }),
-                fetch(tafApiUrl, { method: 'POST', headers: { 'Accept': '*/*' } }).then(r => r.text()).catch(e => "")
-            ]).then(([metarText, tafText]) => {
-                cachedDatabaseText = metarText;
-                cachedTafText = tafText;
+                fetchWithTimeout_(apiUrl, { method: 'POST', headers: { 'Accept': '*/*' } }, 8000)
+                    .then(r => { if (!r.ok) throw new Error('METAR HTTP ' + r.status); return r.text(); })
+                    .then(text => ({ ok: true, text }))
+                    .catch(err => ({ ok: false, text: '', err })),
+                fetchWithTimeout_(tafApiUrl, { method: 'POST', headers: { 'Accept': '*/*' } }, 8000)
+                    .then(r => { if (!r.ok) throw new Error('TAF HTTP ' + r.status); return r.text(); })
+                    .then(text => ({ ok: true, text }))
+                    .catch(err => ({ ok: false, text: '', err })),
+                fetchManualWxFromGas_()
+            ]).then(([metarRes, tafRes, manualRes]) => {
+                rtafOnline = Boolean(metarRes.ok && metarRes.text);
+                cachedDatabaseText = rtafOnline ? metarRes.text : '';
+                cachedTafText = (tafRes.ok && tafRes.text) ? tafRes.text : '';
+                if (manualRes !== null) manualWxData = manualRes;
+                hasLoadedWxOnce = true;
+
                 renderDashboard(); 
                 overlay.classList.add('hide'); 
                 resetProgressBar();
-            }).catch(error => { 
-                overlay.classList.remove('hide'); overlay.innerHTML = `<span style="color:red; font-weight:bold;">❌ SYSTEM ERROR<br><br>${error.message}<br><br><span style="font-size:1.5vw; color:#fff;">RETRYING IN 10 MINS...</span></span>`; 
-            }); 
+            });
         }
+
+        async function pollManualWxFast_() {
+            const latest = await fetchManualWxFromGas_();
+            if (!latest) return;
+            const prevSig = JSON.stringify(manualWxData || {});
+            const nextSig = JSON.stringify(latest || {});
+            if (prevSig !== nextSig) {
+                manualWxData = latest;
+                renderDashboard();
+            }
+        }
+
         document.getElementById('station-select').addEventListener('change', renderDashboard);
-        fetchWeatherData(); setInterval(fetchWeatherData, updateIntervalMS); 
+        fetchWeatherData();
+        setInterval(fetchWeatherData, updateIntervalMS);
+        setInterval(pollManualWxFast_, 2 * 60 * 1000);
 
         function playATIS() {
             if (!currentParsedData) return;
@@ -4416,6 +4579,17 @@ async function generateBriefingImage() {
         capturedCards.push({ label: 'CHANDY METAR BRIEFING', suffix: 'METAR', blob: await canvasToBlobAsync(cv) });
       }
 
+      // หากมีข้อความ WARNING จาก จนท.ข่าวอากาศ (VTMM) ให้สร้างการ์ด WARNING เพิ่มอีก 1 ใบ
+      const curStnForWarn = stationSelect ? stationSelect.value : 'VTMM';
+      if (curStnForWarn === 'VTMM' && manualWxData && manualWxData.warning && manualWxData.warning.trim()) {
+        const warnCv = renderWarningBriefCardCanvas_(manualWxData);
+        capturedCards.push({
+          label: '🚨 AERODROME WARNING — VTMM (CHANDY)',
+          suffix: 'WARNING',
+          blob: await canvasToBlobAsync(warnCv)
+        });
+      }
+
       if (stSelect) { stSelect.setAttribute('data-html2canvas-ignore', 'true'); stSelect.classList.add('no-capture'); }
       window.scrollTo(_px, _py);
 
@@ -4448,16 +4622,34 @@ async function generateBriefingImage() {
         content.appendChild(wrap);
       });
 
-      const btn1 = document.getElementById('btn-save-brief-1');
-      const btn2 = document.getElementById('btn-save-brief-2');
-      if (btn1 && btn2) {
-        if (window._briefCards.length > 1) {
-          btn1.textContent = '💾 บันทึกใบที่ 1 (TAF + MAP)';
-          btn2.classList.remove('hide');
-        } else {
-          btn1.textContent = '💾 บันทึกภาพ';
-          btn2.classList.add('hide');
-        }
+      const actionsEl = document.getElementById('briefing-modal-actions');
+      if (actionsEl) {
+        actionsEl.innerHTML = '';
+        window._briefCards.forEach((card, idx) => {
+          const btn = document.createElement('button');
+          btn.onclick = () => saveBriefImage(idx);
+          const isWarn = card.suffix === 'WARNING';
+          const bg = isWarn ? '#dc2626' : (idx === 0 ? '#4fd1ff' : '#f39c12');
+          const fg = isWarn ? '#ffffff' : '#04101d';
+          btn.style.cssText = `padding:12px 22px; background:${bg}; color:${fg}; border:none; border-radius:8px; font-size:15px; font-weight:bold; cursor:pointer; box-shadow:0 4px 10px rgba(0,0,0,0.4);`;
+          if (isWarn) {
+            btn.textContent = '🚨 บันทึกการ์ด WARNING';
+          } else if (window._briefCards.length === 1) {
+            btn.textContent = '💾 บันทึกภาพ';
+          } else if (card.suffix === 'TAF_1_MAP') {
+            btn.textContent = '💾 บันทึกใบที่ 1 (TAF + MAP)';
+          } else if (card.suffix === 'TAF_2_AI_REPORT') {
+            btn.textContent = '💾 บันทึกใบที่ 2 (AI REPORT)';
+          } else {
+            btn.textContent = `💾 บันทึกใบที่ ${idx + 1} (${card.suffix})`;
+          }
+          actionsEl.appendChild(btn);
+        });
+        const closeBtn = document.createElement('button');
+        closeBtn.onclick = closeBriefingModal;
+        closeBtn.style.cssText = 'padding:12px 24px; background:#334155; color:#fff; border:none; border-radius:8px; font-size:15px; font-weight:bold; cursor:pointer;';
+        closeBtn.textContent = '❌ ปิดหน้าต่าง';
+        actionsEl.appendChild(closeBtn);
       }
 
       const m = document.getElementById('briefing-modal');
@@ -4486,6 +4678,110 @@ async function generateBriefingImage() {
     modal.classList.add('active');
     modal.style.display = 'flex';
   }
+}
+
+function renderWarningBriefCardCanvas_(wx) {
+  const W = 1280;
+  const PAD = 56;
+  const maxTextW = W - PAD * 2 - 48;
+  const fontBody = "700 34px 'IBM Plex Sans Thai', 'Consolas', sans-serif";
+
+  const tmp = document.createElement('canvas').getContext('2d');
+  tmp.font = fontBody;
+  const rawParagraphs = String(wx.warning || '').split(/\r?\n/);
+  const lines = [];
+  rawParagraphs.forEach(para => {
+    if (!para.trim()) { lines.push(''); return; }
+    let line = '';
+    for (const ch of para) {
+      const test = line + ch;
+      if (tmp.measureText(test).width > maxTextW && line) {
+        lines.push(line);
+        line = ch;
+      } else {
+        line = test;
+      }
+    }
+    if (line) lines.push(line);
+  });
+
+  const lineH = 52;
+  const boxTop = 175;
+  const boxH = Math.max(280, lines.length * lineH + 72);
+  const H = boxTop + boxH + 115;
+
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  const ctx = cv.getContext('2d');
+
+  // พื้นหลังไล่เฉดแดงเข้ม-กรมท่า
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#2a0910');
+  bg.addColorStop(1, '#0b131e');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // ขอบกรอบแจ้งเตือนสีแดง
+  ctx.strokeStyle = '#ff3333';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, W - 8, H - 8);
+
+  // แถบหัวการ์ด
+  const hdr = ctx.createLinearGradient(0, 0, W, 0);
+  hdr.addColorStop(0, '#7f1d1d');
+  hdr.addColorStop(0.5, '#dc2626');
+  hdr.addColorStop(1, '#7f1d1d');
+  ctx.fillStyle = hdr;
+  ctx.fillRect(8, 8, W - 16, 126);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(8, 134, W - 16, 4);
+
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = "700 44px 'IBM Plex Sans Thai', 'Consolas', sans-serif";
+  ctx.fillText('🚨 AERODROME WARNING — VTMM', PAD, 56);
+
+  ctx.fillStyle = '#fef08a';
+  ctx.font = "600 22px 'IBM Plex Sans Thai', 'Consolas', sans-serif";
+  ctx.fillText('MUANGKOM / CHANDY RANGE  •  WEATHER WARNING CARD', PAD, 104);
+
+  // กล่องเนื้อหา WARNING
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+  ctx.fillRect(PAD, boxTop, W - PAD * 2, boxH);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(PAD, boxTop, 10, boxH);
+  ctx.strokeStyle = '#ef4444';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(PAD, boxTop, W - PAD * 2, boxH);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = fontBody;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  lines.forEach((ln, i) => {
+    ctx.fillText(ln, PAD + 34, boxTop + 34 + i * lineH);
+  });
+
+  // แถบท้ายการ์ด
+  const footY = H - 68;
+  ctx.fillStyle = '#071322';
+  ctx.fillRect(8, footY, W - 16, 60);
+  ctx.fillStyle = '#ef4444';
+  ctx.fillRect(8, footY, W - 16, 2);
+
+  ctx.textBaseline = 'middle';
+  ctx.font = "600 20px 'IBM Plex Sans Thai', 'Consolas', sans-serif";
+  ctx.fillStyle = '#fca5a5';
+  ctx.textAlign = 'left';
+  ctx.fillText(`ISSUED BY: ${wx.updatedBy || 'WX CHANDY'}   |   UPDATED: ${wx.warningUpdatedAt || wx.updatedAt || '-'}`, PAD, footY + 32);
+
+  ctx.fillStyle = '#facc15';
+  ctx.textAlign = 'right';
+  ctx.fillText('CHANDY TWR BRIEFING', W - PAD, footY + 32);
+
+  return cv;
 }
 
 async function saveBriefImage(idx = 0) {
@@ -5385,9 +5681,10 @@ window.evaluateTafOverlap = evaluateTafOverlap;
 /* ---------- เสา 4 : TAF (3-state: true/false/null) ---------- */
 function tafPillar(){
   var stCode = document.getElementById('station-select') ? document.getElementById('station-select').value : null;
-  if(typeof cachedTafText === 'undefined' || !cachedTafText || !stCode) return { status:'UNKNOWN', meets:null, why:'ไม่มีข้อมูล TAF ในระบบ' };
+  if(!stCode) return { status:'UNKNOWN', meets:null, why:'ไม่มีข้อมูล TAF ในระบบ' };
 
-  var s = typeof extractWxData === 'function' ? extractWxData(cachedTafText, stCode, 'TAF') : null;
+  var rawTafSrc = (typeof cachedTafText !== 'undefined' && cachedTafText) ? cachedTafText : '';
+  var s = typeof extractWxData === 'function' ? extractWxData(rawTafSrc, stCode, 'TAF') : null;
   if(!s || s.length < 20) return { status:'UNKNOWN', meets:null, why:'ไม่พบข้อมูล TAF สำหรับสถานี ' + stCode };
 
   // ใช้ช่วงเวลาที่ผู้ใช้เลือก และใช้ 12 ชั่วโมงข้างหน้าเป็นค่าเริ่มต้น
