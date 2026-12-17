@@ -1383,25 +1383,27 @@ input.atc-time24.invalid { border-color: #e53e3e !important; }
             renderDashboard(); 
         }
 
-        function formatTafTime(dayHourStr) {
-            if(!dayHourStr || dayHourStr.length < 4) return dayHourStr;
+        function tafDayHourToUtcMs_(dayHourStr) {
+            if(!dayHourStr || dayHourStr.length < 4) return NaN;
             let d = parseInt(dayHourStr.substring(0, 2), 10);
             let h = parseInt(dayHourStr.substring(2, 4), 10);
-
             let now = new Date();
             let refYear = now.getUTCFullYear();
             let refMonth = now.getUTCMonth();
+            let nowDay = now.getUTCDate();
+            // รองรับข้ามสิ้นเดือนทั้งเดินหน้าและย้อนหลัง
+            if (d < nowDay - 15) refMonth += 1;
+            else if (d > nowDay + 15) refMonth -= 1;
+            return Date.UTC(refYear, refMonth, d, h, 0, 0);
+        }
 
-            if (d < now.getUTCDate() - 7) {
-                refMonth += 1;
-            }
-
-            let utcDate = new Date(Date.UTC(refYear, refMonth, d, h, 0, 0));
-            let localDate = new Date(utcDate.getTime() + 7 * 60 * 60 * 1000);
-
+        function formatTafTime(dayHourStr) {
+            if(!dayHourStr || dayHourStr.length < 4) return dayHourStr;
+            let utcMs = tafDayHourToUtcMs_(dayHourStr);
+            if(!Number.isFinite(utcMs)) return dayHourStr;
+            let localDate = new Date(utcMs + 7 * 60 * 60 * 1000);
             let localD = String(localDate.getUTCDate()).padStart(2, '0');
             let localH = String(localDate.getUTCHours()).padStart(2, '0');
-
             return `วันที่ ${localD} เวลา ${localH}:00 น.`;
         }
 
@@ -1413,48 +1415,81 @@ function renderTafTimeline(tafRaw) {
                 return;
             }
 
-            const blocks = tafRaw.split(/(BECMG\s+\d{4}\/\d{4}|TEMPO\s+\d{4}\/\d{4}|FM\d{6})/g);
+            const blocks = tafRaw.split(/(PROB(?:30|40)\s+TEMPO\s+\d{4}\/\d{4}|PROB(?:30|40)\s+\d{4}\/\d{4}|BECMG\s+\d{4}\/\d{4}|TEMPO\s+\d{4}\/\d{4}|FM\d{6})/g);
             let html = '';
             let cardCount = 0;
+            const nowMs = Date.now();
+            let baseVisMeters = 9999;
+            let baseLowestCeilFt = 99900;
 
             blocks.forEach((block, idx) => {
                 if(block.trim() === '') return;
 
                 let isBase = (idx === 0);
                 let blockType = isBase ? 'BASE' : '';
-                let title = ''; 
-                let bgColor = 'rgba(20, 30, 48, 0.72)'; 
+                let headLabel = '';
+                let validStr = '';
+                let bgColor = 'rgba(20, 30, 48, 0.72)';
                 let borderColor = '#00ffcc';
+                let isActiveNow = false;
 
                 if (isBase) {
                     let timeMatch = block.match(/\b(\d{4})\/(\d{4})\b/);
-                    let validStr = timeMatch ? `${formatTafTime(timeMatch[1])} - ${formatTafTime(timeMatch[2])}` : 'ตลอดช่วงพยากรณ์';
-                    title = `<div style="color:#00ffcc; font-weight:bold; font-size:clamp(13px,1.05vw,16px); border-bottom:1px dashed #2a3f5f; padding-bottom:6px; margin-bottom:8px;">🕒 สภาพอากาศหลัก (BASE)<div style="color:#fff; font-size:clamp(11px,0.9vw,14px); margin-top:2px;">${validStr}</div></div>`;
-                } else if(block.startsWith('BECMG') || block.startsWith('TEMPO') || block.startsWith('FM')) {
-                    if(block.startsWith('TEMPO')) { blockType = 'TEMPO'; bgColor = 'rgba(243, 156, 18, 0.14)'; borderColor = '#f39c12'; }
-                    else if(block.startsWith('BECMG')) { blockType = 'BECMG'; bgColor = 'rgba(57, 255, 20, 0.1)'; borderColor = '#39ff14'; }
-                    else if(block.startsWith('FM')) { blockType = 'FM'; bgColor = 'rgba(155, 89, 182, 0.14)'; borderColor = '#9b59b6'; }
-                    
+                    if (timeMatch) {
+                        validStr = `${formatTafTime(timeMatch[1])} - ${formatTafTime(timeMatch[2])}`;
+                        let sMs = tafDayHourToUtcMs_(timeMatch[1]), eMs = tafDayHourToUtcMs_(timeMatch[2]);
+                        if (nowMs >= sMs && nowMs < eMs) isActiveNow = true;
+                    } else {
+                        validStr = 'ตลอดช่วงพยากรณ์';
+                    }
+                    headLabel = '🕒 สภาพอากาศหลัก (BASE)';
+                } else if (/^(?:PROB(?:30|40)|BECMG|TEMPO|FM)/.test(block)) {
+                    if (block.startsWith('PROB')) {
+                        blockType = 'PROB';
+                        bgColor = 'rgba(230, 126, 34, 0.14)';
+                        borderColor = '#e67e22';
+                    } else if (block.startsWith('TEMPO')) {
+                        blockType = 'TEMPO';
+                        bgColor = 'rgba(243, 156, 18, 0.14)';
+                        borderColor = '#f39c12';
+                    } else if (block.startsWith('BECMG')) {
+                        blockType = 'BECMG';
+                        bgColor = 'rgba(57, 255, 20, 0.1)';
+                        borderColor = '#39ff14';
+                    } else if (block.startsWith('FM')) {
+                        blockType = 'FM';
+                        bgColor = 'rgba(155, 89, 182, 0.14)';
+                        borderColor = '#9b59b6';
+                    }
+
                     if (blockType === 'FM') {
                         let fmMatch = block.match(/FM(\d{2})(\d{2})(\d{2})/);
-                        let validStr = fmMatch ? `ตั้งแต่ ${formatTafTime(fmMatch[1] + fmMatch[2])}` : block;
-                        title = `<div style="color:${borderColor}; font-weight:bold; font-size:clamp(13px,1.05vw,16px); border-bottom:1px dashed ${borderColor}; padding-bottom:6px; margin-bottom:8px;">🔄 เปลี่ยนใหม่ทั้งหมด (FM)<div style="color:#fff; font-size:clamp(11px,0.9vw,14px); margin-top:2px;">${validStr}</div></div>`;
+                        validStr = fmMatch ? `ตั้งแต่ ${formatTafTime(fmMatch[1] + fmMatch[2])}` : block;
+                        if (fmMatch && nowMs >= tafDayHourToUtcMs_(fmMatch[1] + fmMatch[2])) isActiveNow = true;
+                        headLabel = '🔄 เปลี่ยนใหม่ทั้งหมด (FM)';
                     } else {
                         let timeMatch = block.match(/(\d{4})\/(\d{4})/);
-                        let validStr = timeMatch ? `${formatTafTime(timeMatch[1])} - ${formatTafTime(timeMatch[2])}` : '';
-                        let typeDesc = blockType === 'TEMPO' ? '⚠️ ชั่วคราว (TEMPO)' : '➡️ แนวโน้ม (BECMG)';
-                        title = `<div style="color:${borderColor}; font-weight:bold; font-size:clamp(13px,1.05vw,16px); border-bottom:1px dashed ${borderColor}; padding-bottom:6px; margin-bottom:8px;">${typeDesc}<div style="color:#fff; font-size:clamp(11px,0.9vw,14px); margin-top:2px;">${validStr}</div></div>`;
+                        if (timeMatch) {
+                            validStr = `${formatTafTime(timeMatch[1])} - ${formatTafTime(timeMatch[2])}`;
+                            let sMs = tafDayHourToUtcMs_(timeMatch[1]), eMs = tafDayHourToUtcMs_(timeMatch[2]);
+                            if (nowMs >= sMs && nowMs < eMs) isActiveNow = true;
+                        }
+                        if (blockType === 'PROB') {
+                            let pCode = (block.match(/PROB(30|40)/) || [])[1] || '30';
+                            headLabel = `🎲 โอกาสเกิด ${pCode}% (${block.includes('TEMPO') ? 'PROB' + pCode + ' TEMPO' : 'PROB' + pCode})`;
+                        } else {
+                            headLabel = blockType === 'TEMPO' ? '⚠️ ชั่วคราว (TEMPO)' : '➡️ แนวโน้ม (BECMG)';
+                        }
                     }
-                    
+
                     block = blocks[idx+1] || '';
-                    blocks[idx+1] = ''; 
+                    blocks[idx+1] = '';
                 } else {
-                    return; 
+                    return;
                 }
                 cardCount++;
 
-                let noChangeStr = `<span style="color:#5a6b82; font-size:1.2vw; font-weight:normal; font-style:italic;">(คงเดิม)</span>`;
-                
+                let noChangeStr = `<span style="color:#5a6b82; font-size:clamp(11px,1vw,15px); font-weight:normal; font-style:italic;">(คงเดิม)</span>`;
                 let wDir = noChangeStr, wSpd = "", wGust = "", vStr = noChangeStr, qnhStr = noChangeStr;
                 let cFEW = noChangeStr, cSCT = noChangeStr, cBKN = noChangeStr, cOVC = noChangeStr;
                 let wxStr = noChangeStr;
@@ -1465,43 +1500,64 @@ function renderTafTimeline(tafRaw) {
                 }
 
                 let wM = block.match(/\b(VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?KT\b/);
-                if(wM) { 
-                    wDir = `<span style="color:#39ff14;">${wM[1]==='VRB'?'VRB':wM[1]}°</span>`; 
-                    wSpd = `<span style="color:#39ff14;">/ ${wM[2]}</span>`; 
-                    wGust = wM[3]?`<span style="color:#ff3333; text-shadow:0 0 5px #ff0000;"> G${wM[3]}</span>`:''; 
+                if(wM) {
+                    wDir = `<span style="color:#39ff14;">${wM[1]==='VRB'?'VRB':wM[1]}°</span>`;
+                    wSpd = `<span style="color:#39ff14;">/ ${wM[2]}</span>`;
+                    wGust = wM[3]?`<span style="color:#ff3333; text-shadow:0 0 5px #ff0000;"> G${wM[3]}</span>`:'';
                     wDir += ` ${wSpd}${wGust} KT`;
                 }
-                
-                let vM = block.match(/(?:KT|MPS)\s+(\d{4})\b/);
+
+                // จับทัศนวิสัย 4 หลักอย่างแม่นยำ แม้ไม่มีกลุ่มลม (KT) นำหน้า
+                let blockNoMeta = block
+                    .replace(/\b\d{4}\/\d{4}\b/g, ' ')
+                    .replace(/\b\d{6}Z\b/g, ' ')
+                    .replace(/\bQNH\d{4}(?:INS)?\b/g, ' ')
+                    .replace(/\b(?:TX|TN)M?\d{2}\/\d{4}Z\b/g, ' ');
+                let vM = blockNoMeta.match(/(?:^|\s)(\d{4})(?=\s|$)/);
                 let visVal = vM ? vM[1] : (block.includes('9999') ? '9999' : null);
-                if(visVal) { vStr = visVal === '9999' ? '10 km' : `${parseInt(visVal,10)} m`; }
-                
+                let blockVisMeters = isBase ? 9999 : baseVisMeters;
+                if(visVal) {
+                    blockVisMeters = parseInt(visVal, 10);
+                    vStr = visVal === '9999' ? '10 km' : (blockVisMeters >= 1000 ? `${(blockVisMeters/1000).toFixed(1).replace(/\.0$/,'')} km (${blockVisMeters} m)` : `${blockVisMeters} m`);
+                    if (isBase) baseVisMeters = blockVisMeters;
+                }
+
+                let blockLowestCeilFt = isBase ? 99900 : baseLowestCeilFt;
                 let cMatches = block.match(/\b(FEW|SCT|BKN|OVC)(\d{3})(CB|TCU)?\b/g);
                 if(cMatches) {
                     cFEW=""; cSCT=""; cBKN=""; cOVC="";
+                    let foundCeil = 99900;
                     cMatches.forEach(c => {
                         let type = c.substring(0,3); let hgt = parseInt(c.substring(3,6),10)*100;
                         let cb = c.substring(6) ? `<span style="color:#ff5555; text-shadow:0 0 5px #ff3333;">${c.substring(6)}</span> ` : "";
                         let str = `${cb}${hgt} FT`;
-                        if(type==='FEW') cFEW += (cFEW?`, ${str}`:str); else if(type==='SCT') cSCT += (cSCT?`, ${str}`:str); else if(type==='BKN') cBKN += (cBKN?`, ${str}`:str); else if(type==='OVC') cOVC += (cOVC?`, ${str}`:str);
+                        if(type==='FEW') cFEW += (cFEW?`, ${str}`:str);
+                        else if(type==='SCT') cSCT += (cSCT?`, ${str}`:str);
+                        else if(type==='BKN') { cBKN += (cBKN?`, ${str}`:str); if(hgt < foundCeil) foundCeil = hgt; }
+                        else if(type==='OVC') { cOVC += (cOVC?`, ${str}`:str); if(hgt < foundCeil) foundCeil = hgt; }
                     });
+                    blockLowestCeilFt = foundCeil;
+                    if (isBase) baseLowestCeilFt = foundCeil;
                     if(!cFEW) cFEW="----"; if(!cSCT) cSCT="----"; if(!cBKN) cBKN="----"; if(!cOVC) cOVC="----";
                 } else if (block.includes('CAVOK')) {
                     cFEW="CAVOK"; cSCT="CAVOK"; cBKN="CAVOK"; cOVC="CAVOK"; vStr="CAVOK"; wxStr="CAVOK";
+                    blockVisMeters = 9999; blockLowestCeilFt = 99900;
+                    if (isBase) { baseVisMeters = 9999; baseLowestCeilFt = 99900; }
                 }
                 if (/\bNSW\b/.test(block)) {
                     wxStr = `<span style="color:#00cc66;">ไม่มีเหตุการณ์สำคัญ (NSW)</span>`;
                 }
 
-                // FIXED: Replace without word boundaries to catch attached strings like BRHZ
-                let wxMatches = block.match(/(-|\+|V)?(TSRA|TS|VCTS|RA|-RA|\+RA|SHRA|DZ|BR|FG|HZ|VCSH)/g);
+                // รองรับรหัสอันตรายทางการบินครบถ้วน (รวม SQ, +TSRA, -TSRA, TSGR, VCFG, FU)
+                let wxMatches = block.match(/(?:^|\s)([+-]?(?:TSRA|TSGR|TS|SHRA|SH|RA|DZ|SQ|FG|BR|HZ|FU)|VC(?:TS|SH|FG))(?=\s|$)/g);
                 if(wxMatches && !block.includes('NSW') && !block.includes('CAVOK')) {
-                    wxStr = wxMatches.map(w => {
+                    wxStr = wxMatches.map(rawW => {
+                        let w = rawW.trim();
                         let text = w; let color = '#a0aec0'; let bg = 'transparent';
-                        if(w.includes('TS')) { text = `ฝนฟ้าคะนอง(${w})`; color = '#ff5555'; bg = 'rgba(255,85,85,0.2)'; }
+                        if(w.includes('TS')) { text = `ฝนฟ้าคะนอง(${w})`; color = '#ff5555'; bg = 'rgba(255,85,85,0.22)'; }
+                        else if(w === 'SQ') { text = `ลมกระโชกฉับพลัน(SQ)`; color = '#ff3333'; bg = 'rgba(255,51,51,0.28)'; }
                         else if(w.includes('RA') || w.includes('SH') || w.includes('DZ')) { text = `มีฝน(${w})`; color = '#3498db'; }
-                        else if(w.includes('BR') || w.includes('FG') || w.includes('HZ')) { text = `ทัศนวิสัยต่ำ(${w})`; color = '#f1c40f'; }
-                        else if(w.includes('VCSH')) { text = `ฝนใกล้เคียง(${w})`; color = '#a0aec0'; }
+                        else if(w.includes('BR') || w.includes('FG') || w.includes('HZ') || w.includes('FU')) { text = `ทัศนวิสัยต่ำ(${w})`; color = '#f1c40f'; }
                         return `<span style="color:${color}; background:${bg}; padding:0 4px; border-radius:3px; font-weight:bold;">${text}</span>`;
                     }).join(' ');
                 }
@@ -1513,33 +1569,53 @@ function renderTafTimeline(tafRaw) {
                     qnhStr = `${qM[1]} / ${mb}`;
                 }
 
-                let txM = block.match(/TX(\d{2})\/\d{4}Z/);
-                let tnM = block.match(/TN(\d{2})\/\d{4}Z/);
-                let tempStr = (txM && tnM) ? `MAX ${txM[1]}°C / MIN ${tnM[1]}°C` : (isBase ? '----' : noChangeStr);
-                
+                let txM = block.match(/TX(M?\d{2})\/\d{4}Z/);
+                let tnM = block.match(/TN(M?\d{2})\/\d{4}Z/);
+                let tempParts = [];
+                if (txM) tempParts.push(`MAX ${txM[1].replace('M','-')}°C`);
+                if (tnM) tempParts.push(`MIN ${tnM[1].replace('M','-')}°C`);
+                let tempStr = tempParts.length ? tempParts.join(' / ') : (isBase ? '----' : noChangeStr);
+
+                // ป้าย Flight Rule (VMC / IMC) และ ACTIVE NOW สำหรับนักบิน
+                let isImcBlock = (blockVisMeters < 5000 || blockLowestCeilFt < 1500);
+                let ruleBadge = isImcBlock
+                    ? `<span style="background:#dc2626;color:#fff;padding:1px 6px;border-radius:4px;font-size:clamp(10px,0.8vw,12px);margin-left:6px;">IMC</span>`
+                    : `<span style="background:#16a34a;color:#fff;padding:1px 6px;border-radius:4px;font-size:clamp(10px,0.8vw,12px);margin-left:6px;">VMC</span>`;
+                let activeBadge = isActiveNow
+                    ? `<span style="background:#00ffcc;color:#000;padding:1px 6px;border-radius:4px;font-size:clamp(10px,0.8vw,12px);margin-left:5px;font-weight:900;">▶ ACTIVE</span>`
+                    : '';
+
+                let title = `<div style="color:${borderColor}; font-weight:bold; font-size:clamp(13px,1.05vw,16px); border-bottom:1px dashed ${borderColor}; padding-bottom:6px; margin-bottom:8px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;">
+                        <span>${headLabel}</span><span>${ruleBadge}${activeBadge}</span>
+                    </div>
+                    <div style="color:#fff; font-size:clamp(11px,0.9vw,14px); margin-top:3px;">${validStr}</div>
+                </div>`;
+
+                let cardShadow = isActiveNow ? 'box-shadow:0 0 12px rgba(0,255,204,0.35);' : '';
                 html += `
-                <div class="taf-card" style="background: ${bgColor}; border: 2px solid ${borderColor}; border-top: 4px solid ${borderColor};">
+                <div class="taf-card" style="background: ${bgColor}; border: 2px solid ${borderColor}; border-top: 4px solid ${borderColor}; ${cardShadow}">
                     ${title}
-                    <div class="data-row"><div class="data-label" style="font-size:1.4vw;">WIND</div><div class="data-value" style="font-size:1.6vw;">${wDir}</div></div>
-                    <div class="data-row"><div class="data-label" style="font-size:1.4vw;">VIS.</div><div class="data-value" style="font-size:1.6vw;">${vStr}</div></div>
-                    <div class="data-row" style="padding-top:4px;"><div class="data-label" style="font-size:1.4vw; color:#facc15;">WX.</div><div class="data-value" style="font-size:1.4vw;">${wxStr}</div></div>
+                    <div class="data-row"><div class="data-label" style="font-size:clamp(12px,1.2vw,16px);">WIND</div><div class="data-value" style="font-size:clamp(13px,1.4vw,18px);">${wDir}</div></div>
+                    <div class="data-row"><div class="data-label" style="font-size:clamp(12px,1.2vw,16px);">VIS.</div><div class="data-value" style="font-size:clamp(13px,1.4vw,18px);">${vStr}</div></div>
+                    <div class="data-row" style="padding-top:4px;"><div class="data-label" style="font-size:clamp(12px,1.2vw,16px); color:#facc15;">WX.</div><div class="data-value" style="font-size:clamp(12px,1.2vw,16px);">${wxStr}</div></div>
                     
                     <div style="display:flex; margin-top:8px; border-top:1px dashed #2a3f5f; padding-top:8px;">
                         <div style="flex:1;">
-                            <div class="data-row"><div class="data-label" style="font-size:1.2vw;">FEW.</div><div class="data-value" style="font-size:1.4vw;">${cFEW}</div></div>
-                            <div class="data-row"><div class="data-label" style="font-size:1.2vw;">SCT.</div><div class="data-value" style="font-size:1.4vw;">${cSCT}</div></div>
+                            <div class="data-row"><div class="data-label" style="font-size:clamp(11px,1.1vw,15px);">FEW.</div><div class="data-value" style="font-size:clamp(12px,1.2vw,16px);">${cFEW}</div></div>
+                            <div class="data-row"><div class="data-label" style="font-size:clamp(11px,1.1vw,15px);">SCT.</div><div class="data-value" style="font-size:clamp(12px,1.2vw,16px);">${cSCT}</div></div>
                         </div>
                         <div style="flex:1;">
-                            <div class="data-row"><div class="data-label" style="font-size:1.2vw;">BKN.</div><div class="data-value" style="font-size:1.4vw;">${cBKN}</div></div>
-                            <div class="data-row"><div class="data-label" style="font-size:1.2vw;">OVC.</div><div class="data-value" style="font-size:1.4vw;">${cOVC}</div></div>
+                            <div class="data-row"><div class="data-label" style="font-size:clamp(11px,1.1vw,15px);">BKN.</div><div class="data-value" style="font-size:clamp(12px,1.2vw,16px);">${cBKN}</div></div>
+                            <div class="data-row"><div class="data-label" style="font-size:clamp(11px,1.1vw,15px);">OVC.</div><div class="data-value" style="font-size:clamp(12px,1.2vw,16px);">${cOVC}</div></div>
                         </div>
                     </div>
                 `;
 
                 if(isBase || blockType === 'FM' || qnhStr !== noChangeStr) {
                     html += `<div style="display:flex; margin-top:5px;">
-                                <div class="data-row" style="flex:1; border:none;"><div class="data-label" style="font-size:1.2vw;">QNH</div><div class="data-value qnh-value" style="font-size:1.5vw !important;">${qnhStr}</div></div>
-                                <div class="data-row" style="flex:1; border:none;"><div class="data-label" style="font-size:1.2vw;">TX/TN</div><div class="data-value" style="color:#f39c12; font-size:1.2vw;">${tempStr}</div></div>
+                                <div class="data-row" style="flex:1; border:none;"><div class="data-label" style="font-size:clamp(11px,1.1vw,15px);">QNH</div><div class="data-value qnh-value" style="font-size:clamp(13px,1.3vw,18px) !important;">${qnhStr}</div></div>
+                                <div class="data-row" style="flex:1; border:none;"><div class="data-label" style="font-size:clamp(11px,1.1vw,15px);">TX/TN</div><div class="data-value" style="color:#f39c12; font-size:clamp(11px,1.1vw,15px);">${tempStr}</div></div>
                              </div>`;
                 }
                 
@@ -2224,7 +2300,16 @@ function renderTafTimeline(tafRaw) {
         function updateTafWindArrow() {
             if (!tafMap) return;
 
+            const target = getTarget();
+            if (!target || !Number.isFinite(target.lat) ||
+                !Number.isFinite(target.lon)) return;
+
             let eng = window.ATC_ALERT_ENGINE ? window.ATC_ALERT_ENGINE.last : null;
+            let isSameTarget = !!(eng && eng.target &&
+                Math.abs(Number(eng.target.lat) - target.lat) < 0.02 &&
+                Math.abs(Number(eng.target.lon) - target.lon) < 0.02);
+            if (!isSameTarget) eng = null;
+
             let rain = eng && eng.hour && eng.hour.rain != null ? eng.hour.rain : 0;
             let cape = eng && eng.hour && eng.hour.cape != null ? eng.hour.cape : 0;
             let gust = eng && eng.hour && eng.hour.gust != null ? eng.hour.gust : 0;
@@ -2235,9 +2320,21 @@ function renderTafTimeline(tafRaw) {
 
             let steeringWind = null;
             let altLabel = '5K';
+            let isRadarVector = false;
 
-            // 1. กรณีตรวจพบฝนหนัก/เมฆก่อตัวสูงจากเรดาร์ (แม้จะอยู่ไกล > 20 NM) หรือโมเดลชี้ว่ามีพายุรุนแรง
-            if (rdrInten >= 3 || (rdrInten === 2 && (rdrCov >= 3.0 || (rdrDist !== null && rdrDist > 15))) || (rain >= 2.5 && (cape >= 1000 || gust >= 25)) || cape >= 1500) {
+            // 0. ลำดับความสำคัญสูงสุด: ใช้ทิศทางและความเร็วกลุ่มฝนจริงจากเรดาร์ (TREC)
+            if (rdr && !rdr.stale && rdr.motionMethod === 'RADAR_TREC' &&
+                rdr.radarMotion && Number.isFinite(rdr.radarMotion.fromDirDeg) &&
+                Number.isFinite(rdr.radarMotion.spdKt) && rdr.radarMotion.spdKt >= 2) {
+                steeringWind = {
+                    dir: rdr.radarMotion.fromDirDeg,
+                    spd: Math.round(rdr.radarMotion.spdKt)
+                };
+                altLabel = 'RADAR';
+                isRadarVector = true;
+            }
+            // 1. กรณีตรวจพบฝนหนัก/เมฆก่อตัวสูง หรือโมเดลชี้ว่ามีพายุรุนแรง (Fallback ลมชั้นบน)
+            else if (rdrInten >= 3 || (rdrInten === 2 && (rdrCov >= 3.0 || (rdrDist !== null && rdrDist > 15))) || (rain >= 2.5 && (cape >= 1000 || gust >= 25)) || cape >= 1500) {
                 steeringWind = getMeanSteeringWind([5000, 7000, 10000, 15000]);
                 altLabel = '5-15K';
                 if (!steeringWind && typeof uwState !== 'undefined' && uwState.rows) {
@@ -2245,7 +2342,7 @@ function renderTafTimeline(tafRaw) {
                     altLabel = '10K';
                 }
             }
-            // 2. กรณีตรวจพบฝนปานกลางจากเรดาร์ หรือโมเดลให้ฝน >= 1.0 mm
+            // 2. กรณีตรวจพบฝนปานกลาง หรือโมเดลให้ฝน >= 1.0 mm
             else if (rdrInten === 2 || (rdrDist !== null && rdrDist > 20 && rdrInten >= 1) || rain >= 1.0 || cape >= 800) {
                 steeringWind = getMeanSteeringWind([5000, 7000, 10000]);
                 altLabel = '5-10K';
@@ -2270,10 +2367,8 @@ function renderTafTimeline(tafRaw) {
                 return;
             }
             const w5k = steeringWind;
-
-            const target = getTarget();
-            if (!target || !Number.isFinite(target.lat) ||
-                !Number.isFinite(target.lon)) return;
+            const arrowColor = isRadarVector ? '#00ffcc' : '#ffd166';
+            const labelSubColor = isRadarVector ? '#38bdf8' : '#00ffcc';
 
             const destPos = getDestinationLatLng(target.lat, target.lon, w5k.dir, 20);
             const directionRad = w5k.dir * Math.PI / 180;
@@ -2288,12 +2383,12 @@ function renderTafTimeline(tafRaw) {
                         <div style="position:absolute;left:65px;top:65px;transform:translate(-50%,-50%) rotate(${w5k.dir}deg);display:flex;align-items:center;justify-content:center;">
                             <svg width="36" height="36" viewBox="0 0 24 24">
                                 <path d="M12 2L12 21M12 21L5.5 14.5M12 21L18.5 14.5" stroke="#000000" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                                <path d="M12 2L12 21M12 21L5.5 14.5M12 21L18.5 14.5" stroke="#ffd166" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                                <path d="M12 2L12 21M12 21L5.5 14.5M12 21L18.5 14.5" stroke="${arrowColor}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
                             </svg>
                         </div>
                         <div style="position:absolute;left:${labelX}px;top:${labelY}px;transform:translate(-50%,-50%);font-family:'Consolas',sans-serif;font-weight:bold;white-space:nowrap;display:flex;flex-direction:column;align-items:center;line-height:1.15;text-shadow:${outlineShadow};">
-                            <span style="color:#ffd166;font-size:15px;">${w5k.spd} KT</span>
-                            <span style="color:#00ffcc;font-size:12px;">${altLabel}</span>
+                            <span style="color:${arrowColor};font-size:15px;">${w5k.spd} KT</span>
+                            <span style="color:${labelSubColor};font-size:12px;">${altLabel}</span>
                         </div>
                     </div>
                 `,
@@ -2703,11 +2798,185 @@ function renderTafTimeline(tafRaw) {
                     return btn;
                 }
             });
+            L.Control.TmdRadarSwitch = L.Control.extend({
+                onAdd: function(map) {
+                    var btn = L.DomUtil.create('button', 'rv-time-btn');
+                    btn.type = 'button';
+                    btn.id = 'taf-tmd-switch-btn';
+                    btn.innerHTML = '🔄 TMD';
+                    btn.title = 'สลับดูเรดาร์กรมอุตุนิยมวิทยา (ระบบสำรอง)';
+                    L.DomEvent.disableClickPropagation(btn);
+                    btn.onclick = function(e) {
+                        L.DomEvent.stopPropagation(e);
+                        toggleTafTmdOverlay_(map);
+                    };
+                    return btn;
+                }
+            });
+            function toggleTafTmdOverlay_(map) {
+                var hostEl = map.getContainer();
+                var ov = document.getElementById('taf-tmd-overlay');
+                if (ov) {
+                    ov.classList.toggle('hide');
+                    if (!ov.classList.contains('hide')) refreshTafTmdImg_();
+                    return;
+                }
+                ov = L.DomUtil.create('div', '', hostEl);
+                ov.id = 'taf-tmd-overlay';
+                ov.style.cssText = 'position:absolute;inset:0;z-index:1500;background:#07101c;display:flex;flex-direction:column;';
+                L.DomEvent.disableClickPropagation(ov);
+                L.DomEvent.disableScrollPropagation(ov);
+                ov.innerHTML = `
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;background:#0b131e;border-bottom:1px solid #2a3f5f;flex-shrink:0;">
+                        <select id="taf-tmd-station" style="background:#152233;color:#00ffcc;border:1px solid #00ffcc;border-radius:4px;padding:3px 6px;font-family:Consolas,monospace;font-weight:bold;font-size:12px;outline:none;">
+                            <option value="https://weather.tmd.go.th/kkw/kkw240_HQ_latest.jpg" selected>TMD เขาเขียว 240 กม.</option>
+                            <option value="https://weather.tmd.go.th/kkw/kkw480_HQ_latest.jpg">TMD เขาเขียว 480 กม.</option>
+                            <option value="https://weather.tmd.go.th/chn/chn240_latest.jpg">TMD ชัยนาท 240 กม.</option>
+                            <option value="https://weather.tmd.go.th/phb/phb240_latest.jpg">TMD เพชรบูรณ์ 240 กม.</option>
+                            <option value="https://weather.tmd.go.th/tkl/tkl240_latest.jpg">TMD ตาคลี 240 กม.</option>
+                        </select>
+                        <div style="display:flex;gap:5px;">
+                            <button type="button" id="taf-tmd-refresh-btn" style="background:#152233;color:#00ffcc;border:1px solid #2a3f5f;border-radius:4px;padding:3px 8px;cursor:pointer;font-weight:bold;font-size:12px;">↻ รีเฟรช</button>
+                            <button type="button" id="taf-tmd-close-btn" style="background:#f39c12;color:#000;border:none;border-radius:4px;padding:3px 8px;cursor:pointer;font-weight:bold;font-size:12px;">🗺️ กลับแผนที่ RV</button>
+                        </div>
+                    </div>
+                    <div style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;background:#000;">
+                        <img id="taf-tmd-img" crossorigin="anonymous" alt="TMD Radar" style="max-width:100%;max-height:100%;object-fit:contain;" />
+                        <div id="taf-tmd-status" style="position:absolute;bottom:6px;left:8px;background:rgba(0,0,0,0.75);color:#00ffcc;padding:2px 8px;border-radius:4px;font-size:11px;font-family:Consolas,monospace;">TMD RADAR</div>
+                    </div>
+                `;
+                ov.querySelector('#taf-tmd-station').addEventListener('change', refreshTafTmdImg_);
+                ov.querySelector('#taf-tmd-refresh-btn').addEventListener('click', refreshTafTmdImg_);
+                ov.querySelector('#taf-tmd-close-btn').addEventListener('click', function() { ov.classList.add('hide'); });
+                refreshTafTmdImg_();
+            }
+            function refreshTafTmdImg_() {
+                var sel = document.getElementById('taf-tmd-station');
+                var img = document.getElementById('taf-tmd-img');
+                var st  = document.getElementById('taf-tmd-status');
+                if (!sel || !img) return;
+                if (st) st.textContent = '⏳ กำลังโหลดภาพเรดาร์กรมอุตุฯ...';
+                var proxyUrl = 'https://chandy-radar-proxy.chandy-score.workers.dev/?url=' + encodeURIComponent(sel.value) + '&t=' + Date.now();
+                img.onload = function() {
+                    var now = new Date();
+                    var ts = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+                    if (st) st.textContent = '📡 ' + sel.options[sel.selectedIndex].text + ' (โหลดเมื่อ ' + ts + ' น.)';
+                };
+                img.onerror = function() {
+                    if (st) st.textContent = '⚠️ โหลดภาพเรดาร์ TMD ไม่สำเร็จ กรุณาลองกดรีเฟรช';
+                };
+                img.src = proxyUrl;
+            }
+            L.Control.SatViewerSwitch = L.Control.extend({
+                onAdd: function(map) {
+                    var btn = L.DomUtil.create('button', 'rv-time-btn');
+                    btn.type = 'button';
+                    btn.id = 'taf-sat-switch-btn';
+                    btn.innerHTML = '🛰️ SAT';
+                    btn.title = 'เปิดภาพถ่ายดาวเทียม Himawari-9 / จุดฟ้าผ่า';
+                    L.DomEvent.disableClickPropagation(btn);
+                    btn.onclick = function(e) {
+                        L.DomEvent.stopPropagation(e);
+                        toggleTafSatOverlay_(map);
+                    };
+                    return btn;
+                }
+            });
+            function toggleTafSatOverlay_(map) {
+                var hostEl = map.getContainer();
+                var tmdOv = document.getElementById('taf-tmd-overlay');
+                if (tmdOv) tmdOv.classList.add('hide');
+
+                var ov = document.getElementById('taf-sat-overlay');
+                if (ov) {
+                    var willShow = ov.classList.contains('hide');
+                    ov.classList.toggle('hide');
+                    if (willShow) {
+                        refreshTafSatView_();
+                    } else {
+                        var ifr = document.getElementById('taf-sat-iframe');
+                        if (ifr) ifr.src = 'about:blank';
+                    }
+                    return;
+                }
+                ov = L.DomUtil.create('div', '', hostEl);
+                ov.id = 'taf-sat-overlay';
+                ov.style.cssText = 'position:absolute;inset:0;z-index:1505;background:#07101c;display:flex;flex-direction:column;';
+                L.DomEvent.disableClickPropagation(ov);
+                L.DomEvent.disableScrollPropagation(ov);
+                ov.innerHTML = `
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;background:#0b131e;border-bottom:1px solid #2a3f5f;flex-shrink:0;">
+                        <select id="taf-sat-source" style="background:#152233;color:#00ffcc;border:1px solid #00ffcc;border-radius:4px;padding:3px 6px;font-family:Consolas,monospace;font-weight:bold;font-size:12px;outline:none;max-width:60%;">
+                            <option value="windy_sat" selected>🛰️ Himawari-9 IR (ล็อกพิกัด)</option>
+                            <option value="windy_thunder">⛈️ ฟ้าผ่า/ยอดเมฆพายุ (Live)</option>
+                            <option value="tmd_ir">🛰️ ภาพดาวเทียม IR กรมอุตุฯ</option>
+                        </select>
+                        <div style="display:flex;gap:5px;">
+                            <button type="button" id="taf-sat-refresh-btn" style="background:#152233;color:#00ffcc;border:1px solid #2a3f5f;border-radius:4px;padding:3px 8px;cursor:pointer;font-weight:bold;font-size:12px;">↻ รีเฟรช</button>
+                            <button type="button" id="taf-sat-close-btn" style="background:#f39c12;color:#000;border:none;border-radius:4px;padding:3px 8px;cursor:pointer;font-weight:bold;font-size:12px;">🗺️ กลับแผนที่ RV</button>
+                        </div>
+                    </div>
+                    <div style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;background:#000;">
+                        <iframe id="taf-sat-iframe" style="position:absolute;top:0;left:0;width:100%;height:calc(100% + 55px);border:none;" src="about:blank"></iframe>
+                        <img id="taf-sat-img" crossorigin="anonymous" alt="Himawari-9 IR Satellite" class="hide" style="max-width:100%;max-height:100%;object-fit:contain;" />
+                        <div id="taf-sat-status" style="position:absolute;bottom:6px;left:8px;background:rgba(0,0,0,0.75);color:#00ffcc;padding:2px 8px;border-radius:4px;font-size:11px;font-family:Consolas,monospace;z-index:5;">🛰️ HIMAWARI-9 IR</div>
+                    </div>
+                `;
+                ov.querySelector('#taf-sat-source').addEventListener('change', refreshTafSatView_);
+                ov.querySelector('#taf-sat-refresh-btn').addEventListener('click', refreshTafSatView_);
+                ov.querySelector('#taf-sat-close-btn').addEventListener('click', function() {
+                    ov.classList.add('hide');
+                    var ifr = document.getElementById('taf-sat-iframe');
+                    if (ifr) ifr.src = 'about:blank';
+                });
+                refreshTafSatView_();
+            }
+            function refreshTafSatView_() {
+                var sel = document.getElementById('taf-sat-source');
+                var ifr = document.getElementById('taf-sat-iframe');
+                var img = document.getElementById('taf-sat-img');
+                var st  = document.getElementById('taf-sat-status');
+                if (!sel || !ifr || !img) return;
+                var tgt = getTarget();
+                var lat = Number.isFinite(tgt.lat) ? tgt.lat : 15.0358;
+                var lon = Number.isFinite(tgt.lon) ? tgt.lon : 100.9125;
+                var mode = sel.value;
+
+                if (mode === 'windy_sat' || mode === 'windy_thunder') {
+                    img.classList.add('hide');
+                    ifr.classList.remove('hide');
+                    var ovType = (mode === 'windy_thunder') ? 'thunder' : 'satellite';
+                    var prod = (mode === 'windy_thunder') ? 'ecmwf' : 'satellite';
+                    ifr.src = 'https://embed.windy.com/embed.html?type=map&location=coordinates&metricWind=kt&metricTemp=%C2%B0C&zoom=7'
+                            + '&overlay=' + ovType + '&product=' + prod
+                            + '&lat=' + lat + '&lon=' + lon
+                            + '&detailLat=' + lat + '&detailLon=' + lon
+                            + '&marker=true&message=true&ts=' + Date.now();
+                    if (st) st.textContent = (mode === 'windy_thunder') ? '⛈️ ฟ้าผ่า/พายุ (ล็อกพิกัด ' + lat.toFixed(2) + ', ' + lon.toFixed(2) + ')' : '🛰️ Himawari-9 IR (ล็อกพิกัด ' + lat.toFixed(2) + ', ' + lon.toFixed(2) + ')';
+                } else {
+                    ifr.classList.add('hide');
+                    ifr.src = 'about:blank';
+                    img.classList.remove('hide');
+                    if (st) st.textContent = '⏳ กำลังโหลดภาพดาวเทียม Himawari-9 กรมอุตุฯ...';
+                    var satUrl = 'https://weather.tmd.go.th/sat/sat_ir_latest.jpg';
+                    img.onload = function() {
+                        var now = new Date();
+                        var ts = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+                        if (st) st.textContent = '🛰️ TMD Himawari-9 IR (โหลดเมื่อ ' + ts + ' น.)';
+                    };
+                    img.onerror = function() {
+                        if (st) st.textContent = '⚠️ ภาพ TMD IR โหลดไม่ได้ กรุณาเลือก Himawari-9 IR (ล็อกพิกัด) ด้านบน';
+                    };
+                    img.src = 'https://chandy-radar-proxy.chandy-score.workers.dev/?url=' + encodeURIComponent(satUrl) + '&t=' + Date.now();
+                }
+            }
             L.Control.RadarTools = L.Control.extend({
                 onAdd: function(map) {
                     var group = L.DomUtil.create('div', 'radar-tools-group');
                     L.DomEvent.disableClickPropagation(group);
                     group.appendChild((new L.Control.RadarTime()).onAdd(map));
+                    group.appendChild((new L.Control.TmdRadarSwitch()).onAdd(map));
+                    group.appendChild((new L.Control.SatViewerSwitch()).onAdd(map));
                     group.appendChild((new L.Control.FullscreenMap()).onAdd(map));
                     group.appendChild((new L.Control.AtcRuler()).onAdd(map));
                     return group;
@@ -2821,11 +3090,14 @@ function renderTafTimeline(tafRaw) {
             document.querySelectorAll('.pillar-pane').forEach(el => el.classList.add('hide'));
             const targetPane = document.getElementById('content-' + tabId);
             if(targetPane) targetPane.classList.remove('hide');
-            
-            // Re-render tabs highlighting without full fetch
-            if (lastAiQuery) {
-                analyzeAreaWeather(lastAiQuery.lat, lastAiQuery.lon, lastAiQuery.name, lastAiQuery.dateStartStr, lastAiQuery.dateEndStr, lastAiQuery.timeStart, lastAiQuery.timeEnd);
-            }
+
+            // อัปเดตไฮไลต์ปุ่ม P1-P5 ใน DOM โดยตรง (ไม่ยิง API ซ้ำ)
+            document.querySelectorAll('[data-pillar-btn]').forEach(btn => {
+                const isAct = btn.dataset.pillarBtn === tabId;
+                const col = btn.dataset.pillarCol || '#00ffcc';
+                btn.style.opacity = isAct ? '1' : '0.6';
+                btn.style.border = isAct ? `2px solid ${col}` : '1px solid #2a3f5f';
+            });
         }
 
         function changeAiModel(modelId) {
@@ -3058,8 +3330,8 @@ function renderTafTimeline(tafRaw) {
                     : { meets: false, blocks: [] };
                 let sP4_val = rawTafStr ? userTafEval.meets : 'UNK';
 
-                // Fetch dynamic model
-                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,dewpoint_2m,precipitation_probability,precipitation,windspeed_10m,winddirection_10m,windgusts_10m,visibility,cape&models=${encodeURIComponent(request.snapshot.model)}&timezone=auto&forecast_days=7`;
+                // Fetch dynamic model (รวม cloud_cover 3 ชั้น สำหรับประเมินฐานเมฆสมจริงและ VMC/IMC)
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,dewpoint_2m,precipitation_probability,precipitation,windspeed_10m,winddirection_10m,windgusts_10m,visibility,cape,cloud_cover_low,cloud_cover_mid,cloud_cover_high&models=${encodeURIComponent(request.snapshot.model)}&timezone=auto&forecast_days=7`;
 
                 const res = await fetch(url, {
                     signal: request.controller.signal
@@ -3102,13 +3374,28 @@ function renderTafTimeline(tafRaw) {
                         
                         let t = data.hourly.temperature_2m[i];
                         let td = data.hourly.dewpoint_2m[i];
-                        let estLcl = Math.max(200, Math.round((t - td) * 400)); // Aviation Standard (T-Td)*400
-                        
+                        let cLow = (data.hourly.cloud_cover_low && Number.isFinite(data.hourly.cloud_cover_low[i])) ? data.hourly.cloud_cover_low[i] : 0;
+                        let cMid = (data.hourly.cloud_cover_mid && Number.isFinite(data.hourly.cloud_cover_mid[i])) ? data.hourly.cloud_cover_mid[i] : 0;
+                        let cHigh = (data.hourly.cloud_cover_high && Number.isFinite(data.hourly.cloud_cover_high[i])) ? data.hourly.cloud_cover_high[i] : 0;
+
                         // Visibility Fallback if model doesn't provide it
                         let visVal = data.hourly.visibility ? data.hourly.visibility[i] : null;
                         if (!Number.isFinite(visVal)) {
                             visVal = (rain > 10) ? 1500 : (rain > 2.5 ? 3000 : (rain > 0 ? 6000 : 10000));
                         }
+
+                        // คำนวณฐานเมฆสมจริง (เฉพาะเมื่อมี BKN/OVC >= 65% หรือฝนหนัก และมีเพดานขั้นต่ำกันกับดักความชื้นผิวดิน)
+                        let estCeil = null;
+                        if (cLow >= 65 || rain >= 2.5) {
+                            let rawLcl = Math.max(0, (t - td)) * 410;
+                            if (visVal >= 8000 && rain < 0.5) rawLcl = Math.max(2000, rawLcl);
+                            else if (visVal >= 5000 && rain < 2.5) rawLcl = Math.max(1500, rawLcl);
+                            else if (visVal >= 3000 && rain < 5.0) rawLcl = Math.max(1000, rawLcl);
+                            else rawLcl = Math.max(500, rawLcl);
+                            estCeil = Math.round(rawLcl / 100) * 100;
+                        }
+                        let fCat = (visVal < 5000 || (estCeil !== null && estCeil < 1500)) ? 'IMC'
+                            : ((visVal < 8000 || (estCeil !== null && estCeil < 3000)) ? 'MVMC' : 'VMC');
 
                         hourlyData.push({
                             timeStr: String(dt.getHours()).padStart(2,'0') + "00",
@@ -3116,10 +3403,15 @@ function renderTafTimeline(tafRaw) {
                             rain: rain,
                             cape: data.hourly.cape ? data.hourly.cape[i] : 0,
                             vis: visVal,
+                            tempC: t,
+                            cLow: cLow,
+                            cMid: cMid,
+                            cHigh: cHigh,
+                            flightCat: fCat,
                             wSpd: Math.round((data.hourly.windspeed_10m[i] || 0) / 1.852),
                             wGust: Math.round((data.hourly.windgusts_10m[i] || 0) / 1.852),
                             wDir: data.hourly.winddirection_10m[i] || 0,
-                            lcl: estLcl
+                            lcl: estCeil
                         });
                     }
                 }
@@ -3130,14 +3422,16 @@ function renderTafTimeline(tafRaw) {
                 const maxRain = hourlyData.reduce((m, h) => Math.max(m, h.rain), 0);
                 const maxCape = hourlyData.reduce((m, h) => Math.max(m, h.cape), 0);
 
-                // --- 1. สร้างกราฟ 3 แถว (เวลา, ฝน, โอกาส) ---
+                // --- 1. สร้างกราฟ 4 แถว (เวลา, ฝน, โอกาส, VMC/IMC) ---
                 let timeRowHtml = `<div style="display:flex; background:rgba(0,0,0,0.8); color:#a0aec0; border-bottom:1px solid #4a5568;">`;
                 let rainRowHtml = `<div style="display:flex; background:rgba(0,0,0,0.5); color:#3498db; border-bottom:1px solid #4a5568;">`;
-                let probRowHtml = `<div style="display:flex; color:#fff;">`;
+                let probRowHtml = `<div style="display:flex; color:#fff; border-bottom:1px solid #4a5568;">`;
+                let ruleRowHtml = `<div style="display:flex; color:#fff;">`;
 
-                timeRowHtml += `<div style="width:2.5vw; min-width:35px; text-align:center; border-right:1px solid #4a5568; padding:2px; font-weight:bold; font-size:0.8vw;">เวลา</div>`;
-                rainRowHtml += `<div style="width:2.5vw; min-width:35px; text-align:center; border-right:1px solid #4a5568; padding:2px; font-weight:bold; font-size:0.8vw;">มม.</div>`;
-                probRowHtml += `<div style="width:2.5vw; min-width:35px; text-align:center; border-right:1px solid #4a5568; padding:2px; font-weight:bold; font-size:0.8vw;">%</div>`;
+                timeRowHtml += `<div style="width:2.8vw; min-width:38px; text-align:center; border-right:1px solid #4a5568; padding:2px; font-weight:bold; font-size:clamp(10px,0.8vw,13px);">เวลา</div>`;
+                rainRowHtml += `<div style="width:2.8vw; min-width:38px; text-align:center; border-right:1px solid #4a5568; padding:2px; font-weight:bold; font-size:clamp(10px,0.8vw,13px);">มม.</div>`;
+                probRowHtml += `<div style="width:2.8vw; min-width:38px; text-align:center; border-right:1px solid #4a5568; padding:2px; font-weight:bold; font-size:clamp(10px,0.8vw,13px);">%</div>`;
+                ruleRowHtml += `<div style="width:2.8vw; min-width:38px; text-align:center; border-right:1px solid #4a5568; padding:2px; font-weight:bold; font-size:clamp(10px,0.8vw,13px); color:#ffd166;">FLT</div>`;
 
                 hourlyData.forEach(h => {
                     let bg = 'transparent';
@@ -3145,27 +3439,46 @@ function renderTafTimeline(tafRaw) {
                         if(h.rain > 10) bg = '#8b0000'; else if(h.rain > 2.5) bg = '#ff3333'; else bg = '#f39c12';
                     } else if(h.prob >= 30) bg = '#3498db'; else if (h.prob > 0) bg = '#1e7a3c';
 
+                    let fltBg = h.flightCat === 'IMC' ? '#dc2626' : (h.flightCat === 'MVMC' ? '#d97706' : '#15803d');
+                    let fltTxt = h.flightCat === 'IMC' ? 'I' : (h.flightCat === 'MVMC' ? 'M' : 'V');
+
                     let tStr = h.timeStr.substring(0,2);
                     let rStr = h.rain > 0 ? h.rain.toFixed(1) : '-';
                     let pStr = h.prob > 0 ? h.prob : '-';
 
-                    timeRowHtml += `<div style="flex:1; text-align:center; border-right:1px solid rgba(255,255,255,0.1); padding:2px; font-size:0.8vw;">${tStr}</div>`;
-                    rainRowHtml += `<div style="flex:1; text-align:center; border-right:1px solid rgba(255,255,255,0.1); padding:2px; font-size:0.8vw;">${rStr}</div>`;
-                    probRowHtml += `<div style="flex:1; text-align:center; background:${bg}; border-right:1px solid rgba(255,255,255,0.1); padding:2px; font-size:0.8vw; text-shadow:1px 1px 1px #000;">${pStr}</div>`;
+                    timeRowHtml += `<div style="flex:1; text-align:center; border-right:1px solid rgba(255,255,255,0.1); padding:2px; font-size:clamp(10px,0.8vw,13px);">${tStr}</div>`;
+                    rainRowHtml += `<div style="flex:1; text-align:center; border-right:1px solid rgba(255,255,255,0.1); padding:2px; font-size:clamp(10px,0.8vw,13px);">${rStr}</div>`;
+                    probRowHtml += `<div style="flex:1; text-align:center; background:${bg}; border-right:1px solid rgba(255,255,255,0.1); padding:2px; font-size:clamp(10px,0.8vw,13px); text-shadow:1px 1px 1px #000;">${pStr}</div>`;
+                    ruleRowHtml += `<div style="flex:1; text-align:center; background:${fltBg}; border-right:1px solid rgba(255,255,255,0.1); padding:2px; font-size:clamp(10px,0.8vw,13px); font-weight:bold;" title="${h.flightCat}">${fltTxt}</div>`;
                 });
-                timeRowHtml += `</div>`; rainRowHtml += `</div>`; probRowHtml += `</div>`;
-                let barHtml = `<div style="display:flex; flex-direction:column; width:100%; border-radius:4px; overflow:hidden; border:1px solid #4a5568; margin-bottom:12px;">${timeRowHtml}${rainRowHtml}${probRowHtml}</div>`;
+                timeRowHtml += `</div>`; rainRowHtml += `</div>`; probRowHtml += `</div>`; ruleRowHtml += `</div>`;
+                let barHtml = `<div style="display:flex; flex-direction:column; width:100%; border-radius:4px; overflow:hidden; border:1px solid #4a5568; margin-bottom:12px;">${timeRowHtml}${rainRowHtml}${probRowHtml}${ruleRowHtml}</div>`;
 
-                // --- ดึงสถานะจาก 5-Pillar Engine ของเป้าหมายปัจจุบัน ---
+                // --- ดึงสถานะจาก 5-Pillar Engine ของเป้าหมายปัจจุบัน และกรองเฉพาะช่วงเวลาที่ผู้ใช้เลือก ---
                 let eng = window.ATC_ALERT_ENGINE ? window.ATC_ALERT_ENGINE.last : null;
                 if(eng && eng.target &&
                     (Number(eng.target.lat)!==lat || Number(eng.target.lon)!==lon ||
                      eng.target.revision!==request.snapshot.targetRevision)) eng = null;
 
-                // --- P5 Radar Check (LIVE) ---
+                let windowRows = (eng && Array.isArray(eng.rows)) ? eng.rows.filter(r => {
+                    let dt = new Date(r.t);
+                    return dt >= reqStart && dt <= reqEnd;
+                }) : [];
+                let windowBest = null;
+                windowRows.forEach(r => {
+                    let sc = Number.isFinite(r._sc) ? r._sc : ((r.p1?4:0)+(r.p2?2:0)+(r.p3?1:0));
+                    if (!windowBest || sc > (windowBest._sc || 0) || (sc === (windowBest._sc || 0) && ((r.rain || 0) > (windowBest.rain || 0) || (r.cape || 0) > (windowBest.cape || 0)))) {
+                        windowBest = r;
+                    }
+                });
+                // ใช้เรดาร์สด (P5) เฉพาะเมื่อช่วงเวลาที่เลือกครอบคลุมเวลาใกล้ปัจจุบัน (ไม่นำฝนคืนนี้ไปเตือนวันพรุ่งนี้)
+                let nowMsCheck = Date.now();
+                let isWindowNearNow = (reqStart.getTime() <= nowMsCheck + 3 * 3600000) && (reqEnd.getTime() >= nowMsCheck - 3600000);
+
+                // --- P5 Radar Check (LIVE เฉพาะช่วงใกล้ปัจจุบัน) ---
                 let sP5_val = false;
                 let radarEventHtml = '';
-                if(eng && eng.radar && !eng.radar.stale &&
+                if(isWindowNearNow && eng && eng.radar && !eng.radar.stale &&
                    (eng.radar.threatLevel === 'RED' || eng.radar.threatLevel === 'AMBER')) {
                     sP5_val = true;
                     let rData = eng.radar;
@@ -3231,24 +3544,28 @@ function renderTafTimeline(tafRaw) {
                     }
                     let wndStr = `ลม: ${wDirStr}/${wSpdStr} KT${gustStr}`;
 
-                    // --- คำนวณช่วงเวลาจากข้อมูลเรดาร์ล่วงหน้า (ETA/ETD) ---
+                    // --- คำนวณขอบเขตช่วงเวลาจากเรดาร์ให้ชัดเสมอ (ตั้งแต่ HH:MM ถึง HH:MM น.) ---
                     let dNow = new Date();
                     if (rData.frameTime) dNow = new Date(rData.frameTime * 1000);
                     let nowStr = String(dNow.getHours()).padStart(2, '0') + ':' + String(dNow.getMinutes()).padStart(2, '0');
+                    let dEstEnd = new Date(dNow.getTime() + 45 * 60000);
+                    let estEndStr = '~' + String(dEstEnd.getHours()).padStart(2, '0') + ':' + String(dEstEnd.getMinutes()).padStart(2, '0');
+                    let startBound = (rData.nearestRainNM > 5 && rData.closing === true && rData.etaStr) ? rData.etaStr : nowStr;
+                    let endBound = rData.etdStr || estEndStr;
                     let headerTimeStr = '';
                     let b_nr = rData.nearestRainNM;
                     if (b_nr !== null) {
                         if (b_nr > 5 && rData.closing === true) {
-                            headerTimeStr = `เวลา ${rData.etaStr || nowStr} - ${rData.etdStr || '--:--'} น. (คาดการณ์มีทิศทางเข้าหาเป้าหมาย)`;
+                            headerTimeStr = `ตั้งแต่ ${startBound} ถึง ${endBound} น. (คาดการณ์เข้าหาเป้าหมาย)`;
                         } else if (rData.rainAtTarget || (b_nr <= 5 && (rData.closing === true || rData.closing === null))) {
-                            headerTimeStr = `เวลา ${nowStr} - ${rData.etdStr || 'ต่อเนื่อง'} น. (ฝนตกทับเป้าหมาย)`;
+                            headerTimeStr = `ตั้งแต่ ${startBound} ถึง ${endBound} น. (ฝนตกทับเป้าหมาย)`;
                         } else if (b_nr <= 5 && rData.closing === false) {
-                            headerTimeStr = `เวลา ${nowStr} - ${rData.etdStr || '--:--'} น. (ฝนกำลังเคลื่อนตัวพ้นระยะ 5 NM)`;
+                            headerTimeStr = `ตั้งแต่ ${startBound} ถึง ${endBound} น. (กำลังเคลื่อนพ้นระยะ 5 NM)`;
                         } else {
-                            headerTimeStr = `เวลา ${nowStr} เป็นต้นไป (เฝ้าระวังกลุ่มฝนรอบนอกระยะ 5 NM)`;
+                            headerTimeStr = `ตั้งแต่ ${startBound} ถึง ${endBound} น. (เฝ้าระวังกลุ่มฝนรอบนอก 5-20 NM)`;
                         }
                     } else {
-                        headerTimeStr = `เวลา ${nowStr} เป็นต้นไป (สัญญาณจากเรดาร์)`;
+                        headerTimeStr = `ตั้งแต่ ${startBound} ถึง ${endBound} น. (สัญญาณเรดาร์/ระบบสำรอง)`;
                     }
 
                     let rHeadBg = rData.threatLevel === 'RED' ? 'rgba(255, 51, 51, 0.22)' : 'rgba(243, 156, 18, 0.22)';
@@ -3337,7 +3654,7 @@ function renderTafTimeline(tafRaw) {
                     let visStr = visKm < 5
                         ? `<span style="color:#ff3333;">Vis: ${visKm} km</span>`
                         : `Vis: ${visKm >= 10 ? '>10' : visKm} km`;
-                    let ceilStr = Number.isFinite(pk.ceiling) ? `${Math.round(pk.ceiling)} FT` : 'N/A';
+                    let ceilStr = pk.ceilingLabel || (Number.isFinite(pk.ceiling) ? `~${Math.round(pk.ceiling)} FT` : 'ไม่มีเพดานต่ำ (FEW/SCT)');
                     let wDirStr = String(Number.isFinite(pk.wDir) ? Math.round(pk.wDir) : 0).padStart(3, '0');
                     let wSpdStr = String(Math.round(pk.wSpd || 0)).padStart(2, '0');
                     let gustStr = '';
@@ -3374,8 +3691,10 @@ function renderTafTimeline(tafRaw) {
                         aiReasons.push(`<li><strong style="color:#ff5555;">[P4 ประกาศเตือน TAF]:</strong> นักพยากรณ์ระบุสภาวะอากาศเลวร้าย<br><span style="color:#718096; font-size:0.8vw;">👉 <span style="color:#e2e8f0;">ค่าที่ได้: ${bText}</span> <span style="color:#718096;">(เกณฑ์อ้างอิง: มีข้อความเตือนพายุทับซ้อนในห้วงเวลานี้)</span></span></li>`);
                     }
                     let evHeadBg = overallLvl === 'RED' ? 'rgba(255, 51, 51, 0.22)' : 'rgba(243, 156, 18, 0.22)';
+                    let evStartClean = String(ev.start || '').replace(/\s*น\.$/, '');
+                    let evEndClean = String(ev.end || '').replace(/\s*น\.$/, '');
                     return `<div class="ai-event-card" style="border-left-color:${color} !important;">
-                        <div class="ai-event-head" style="background:${evHeadBg}; color:${color};">${icon} เวลา ${ev.start} - ${ev.end}</div>
+                        <div class="ai-event-head" style="background:${evHeadBg}; color:${color};">${icon} ตั้งแต่ ${evStartClean} ถึง ${evEndClean} น.</div>
                         <div class="ai-event-body">
                             <div class="ai-event-desc" style="color:#ffffff; font-weight:bold; font-size:clamp(15px,1.2vw,20px); margin-bottom:4px;">ลักษณะอากาศ: ${desc}</div>
                             <div class="ai-event-sub" style="color:#cbd5e1; font-size:clamp(13px,0.95vw,16px); margin-bottom:6px;">${locText}</div>
@@ -3400,24 +3719,177 @@ function renderTafTimeline(tafRaw) {
                 let eDateStr = `${reqEnd.getDate()} ${['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][reqEnd.getMonth()]} ${reqEnd.getFullYear()+543}`;
                 let displayDateStr = (sDateStr === eDateStr) ? sDateStr : `${sDateStr} - ${eDateStr}`;
                 
+                let refHour = windowBest || (eng ? eng.hour : null);
+                let sP1 = refHour ? refHour.p1 : 'UNK';
+                let sP2 = refHour ? refHour.p2 : 'UNK';
+                let sP3 = refHour ? refHour.p3 : 'UNK';
+                let winPassCount = (sP1 === true ? 1 : 0) + (sP2 === true ? 1 : 0) + (sP3 === true ? 1 : 0) + (sP4_val === true ? 1 : 0);
+
                 let alertColor = '#00cc66';
                 let alertTitle = '🟢 การพยากรณ์สภาพอากาศ (CLEAR)';
-                if(eng) {
-                    if(eng.lvl==='RED') {
-                        alertColor='#ff3333';
-                        alertTitle='🔴 การแจ้งเตือนสภาพอากาศ (WEATHER ALERT)';
-                    } else if(eng.lvl==='AMBER') {
-                        alertColor='#f39c12';
-                        alertTitle='🟡 เฝ้าระวังกลุ่มฝน (ADVISORY)';
-                    }
-                } else {
-                    alertColor=overallMaxProb>=60?'#ff3333':(overallMaxProb>=30?'#f39c12':'#00cc66');
-                    alertTitle=overallMaxProb>=60?'🔴 การแจ้งเตือนสภาพอากาศ (WEATHER ALERT)':
-                        (overallMaxProb>=30?'🟡 เฝ้าระวังกลุ่มฝน (ADVISORY)':'🟢 การพยากรณ์สภาพอากาศ (CLEAR)');
+                if (sP5_val && eng && eng.radar && eng.radar.threatLevel === 'RED') {
+                    alertColor = '#ff3333';
+                    alertTitle = '🔴 การแจ้งเตือนสภาพอากาศ (WEATHER ALERT)';
+                } else if (sP5_val && eng && eng.radar && eng.radar.threatLevel === 'AMBER') {
+                    alertColor = '#f39c12';
+                    alertTitle = '🟡 เฝ้าระวังกลุ่มฝน (ADVISORY)';
+                } else if (winPassCount >= 2 && sP3 === true) {
+                    alertColor = '#ff3333';
+                    alertTitle = '🔴 การแจ้งเตือนพายุ/ลมแรง (WEATHER ALERT)';
+                } else if (winPassCount >= 2) {
+                    alertColor = '#f39c12';
+                    alertTitle = '🟡 เฝ้าระวังกลุ่มฝน (ADVISORY)';
+                } else if (!windowRows.length) {
+                    alertColor = overallMaxProb >= 60 ? '#ff3333' : (overallMaxProb >= 30 ? '#f39c12' : '#00cc66');
+                    alertTitle = overallMaxProb >= 60 ? '🔴 การแจ้งเตือนสภาพอากาศ (WEATHER ALERT)' :
+                        (overallMaxProb >= 30 ? '🟡 เฝ้าระวังกลุ่มฝน (ADVISORY)' : '🟢 การพยากรณ์สภาพอากาศ (CLEAR)');
                 }
-                let sP1 = eng && eng.hour ? eng.hour.p1 : 'UNK';
-                let sP2 = eng && eng.hour ? eng.hour.p2 : 'UNK';
-                let sP3 = eng && eng.hour ? eng.hour.p3 : 'UNK';
+
+                // --- สร้างกล่องสรุปย่อสำหรับนักบิน (PILOT BRIEF SUMMARY) ---
+                let pilotBriefHtml = (function buildPilotBrief_() {
+                    let srcList = windowRows.length ? windowRows : hourlyData;
+                    let imcHrs = [], mvmcHrs = [];
+                    let maxCLow = 0, maxCMid = 0, maxCHigh = 0, minCeil = Infinity, maxTempC = -99, maxGustKt = 0;
+
+                    srcList.forEach(item => {
+                        let hrLabel = item.t ? String(item.t).substring(11, 16) : (item.timeStr ? item.timeStr.slice(0,2) + ':00' : '');
+                        let cat = item.flightCat || 'VMC';
+                        if (cat === 'IMC' && hrLabel) imcHrs.push(hrLabel);
+                        else if (cat === 'MVMC' && hrLabel) mvmcHrs.push(hrLabel);
+
+                        let cl = Number.isFinite(item.cclLow) ? item.cclLow : (item.cLow || 0);
+                        let cm = Number.isFinite(item.cclMid) ? item.cclMid : (item.cMid || 0);
+                        let ch = Number.isFinite(item.cclHigh) ? item.cclHigh : (item.cHigh || 0);
+                        if (cl > maxCLow) maxCLow = cl;
+                        if (cm > maxCMid) maxCMid = cm;
+                        if (ch > maxCHigh) maxCHigh = ch;
+
+                        let cVal = Number.isFinite(item.ceiling) ? item.ceiling : (Number.isFinite(item.lcl) ? item.lcl : null);
+                        if (cVal !== null && cVal < minCeil) minCeil = cVal;
+
+                        let tc = Number.isFinite(item.tempC) ? item.tempC : null;
+                        if (tc !== null && tc > maxTempC) maxTempC = tc;
+
+                        let gVal = Number.isFinite(item.gust) ? item.gust : (item.wGust || 0);
+                        if (gVal > maxGustKt) maxGustKt = gVal;
+                    });
+
+                    // 1) Flight Category Summary
+                    let fltHtml = `<span style="color:#00cc66;font-weight:bold;">🟢 VMC ตลอดช่วง</span>`;
+                    if (imcHrs.length) {
+                        fltHtml = `<span style="color:#ff5555;font-weight:bold;">🔴 IMC (${imcHrs[0]}${imcHrs.length > 1 ? '-' + imcHrs[imcHrs.length - 1] : ''} น.)</span>`;
+                    } else if (mvmcHrs.length) {
+                        fltHtml = `<span style="color:#f39c12;font-weight:bold;">🟡 MARGINAL VMC (${mvmcHrs[0]}${mvmcHrs.length > 1 ? '-' + mvmcHrs[mvmcHrs.length - 1] : ''} น.)</span>`;
+                    }
+
+                    // 2) Cloud 3 Layers & Realistic Ceiling
+                    let ceilSummary = (minCeil < Infinity)
+                        ? `<span style="color:#ffd166;font-weight:bold;">~${minCeil.toLocaleString()} FT (BKN/OVC)</span>`
+                        : (maxCMid >= 65 ? `<span style="color:#38bdf8;">เมฆกลาง BKN (>7,000 FT)</span>` : `<span style="color:#00cc66;">ไม่มีเพดานเมฆต่ำ (FEW/SCT)</span>`);
+                    let cloudHtml = `LOW ${Math.round(maxCLow)}% | MID ${Math.round(maxCMid)}% | HIGH ${Math.round(maxCHigh)}% • เพดาน: ${ceilSummary}`;
+
+                    // 3) Low-Level Wind Shear (SFC vs 2K-5K FT จาก Upper Wind)
+                    let shearHtml = `<span style="color:#a0aec0;">N/A</span>`;
+                    if (typeof uwState !== 'undefined' && Array.isArray(uwState.rows)) {
+                        let sfc = uwState.rows.find(r => r.ft === 0);
+                        if (sfc && Number.isFinite(sfc.dir) && Number.isFinite(sfc.spd)) {
+                            let u0 = -sfc.spd * Math.sin(sfc.dir * Math.PI / 180);
+                            let v0 = -sfc.spd * Math.cos(sfc.dir * Math.PI / 180);
+                            let maxDelta = 0, peakAlt = '5K';
+                            [2000, 3000, 5000].forEach(ft => {
+                                let row = uwState.rows.find(r => r.ft === ft);
+                                if (row && Number.isFinite(row.dir) && Number.isFinite(row.spd)) {
+                                    let ua = -row.spd * Math.sin(row.dir * Math.PI / 180);
+                                    let va = -row.spd * Math.cos(row.dir * Math.PI / 180);
+                                    let dv = Math.hypot(ua - u0, va - v0);
+                                    if (dv > maxDelta) { maxDelta = dv; peakAlt = (ft / 1000) + 'K'; }
+                                }
+                            });
+                            let shCol = maxDelta >= 20 ? '#ff5555' : (maxDelta >= 14 ? '#f39c12' : '#00cc66');
+                            let shLvl = maxDelta >= 20 ? 'HIGH' : (maxDelta >= 14 ? 'MOD' : 'LOW');
+                            shearHtml = `<span style="color:${shCol};font-weight:bold;">${shLvl} (Δ${Math.round(maxDelta)} KT @${peakAlt})</span>`;
+                        }
+                    }
+
+                    // 4) Density Altitude (DA) สำหรับสมรรถนะอากาศยาน
+                    let daHtml = '';
+                    if (maxTempC > -50) {
+                        let elevFt = (typeof uwFloorFt === 'function' && uwFloorFt() !== null)
+                            ? uwFloorFt() : Math.round(((typeof uwState !== 'undefined' && uwState.elev) ? uwState.elev : 60) / 0.3048);
+                        let qnhMb = 1010;
+                        if (typeof currentParsedData !== 'undefined' && currentParsedData && currentParsedData.qnh && currentParsedData.qnh.includes('/')) {
+                            let parsedMb = parseFloat(currentParsedData.qnh.split('/')[1]);
+                            if (Number.isFinite(parsedMb) && parsedMb > 900 && parsedMb < 1060) qnhMb = parsedMb;
+                        }
+                        let pa = elevFt + (1013.25 - qnhMb) * 30;
+                        let isaC = 15 - 1.98 * (pa / 1000);
+                        let daFt = Math.round((pa + 120 * (maxTempC - isaC)) / 100) * 100;
+                        let daCol = daFt >= 3000 ? '#f39c12' : '#38bdf8';
+                        daHtml = ` | DA: <span style="color:${daCol};font-weight:bold;">~${daFt.toLocaleString()} FT</span> (${Math.round(maxTempC)}°C)`;
+                    }
+
+                    let gustBadge = maxGustKt >= 20 ? ` | <span style="color:#ff5555;font-weight:bold;">Max Gust ${Math.round(maxGustKt)} KT</span>` : '';
+
+                    // 5) Upwind RTAF METAR 19 สถานี + Anvil Cloud Proxy
+                    let upwindInfo = (typeof window.ATC_SCAN_UPWIND === 'function')
+                        ? window.ATC_SCAN_UPWIND(lat, lon, stCode)
+                        : (eng && eng.upwind ? eng.upwind : null);
+                    let upwindHtml = `<span style="color:#00cc66;">สถานี ทอ. รอบสนามปกติ</span>`;
+                    if (upwindInfo && upwindInfo.alerts && upwindInfo.alerts.length > 0) {
+                        let topHit = upwindInfo.alerts[0];
+                        let uwCol = topHit.severity === 'SEVERE' ? '#ff5555' : '#f39c12';
+                        let dirTag = topHit.isUpwind ? '⚠️ ต้นลม ' : 'รอบข้าง ';
+                        let etaTag = (topHit.isUpwind && topHit.etaMin) ? ` (คาดถึง ~${topHit.etaMin} นาที)` : '';
+                        upwindHtml = `<span style="color:${uwCol};font-weight:bold;">${dirTag}${topHit.code} (${topHit.distNM} NM ${topHit.sector}): ${topHit.hazard}${etaTag}</span>`;
+                    }
+                    let hasAnvil = srcList.some(it => {
+                        let ch = Number.isFinite(it.cclHigh) ? it.cclHigh : (it.cHigh || 0);
+                        let cp = Number.isFinite(it.cape) ? it.cape : 0;
+                        let rn = Number.isFinite(it.rain) ? it.rain : 0;
+                        let capOk = !(it.p3Breakdown && it.p3Breakdown.strongCap);
+                        return ch >= 75 && cp >= 1200 && capOk && rn >= 0.5;
+                    });
+                    let anvilHtml = hasAnvil
+                        ? ` | <span style="color:#f39c12;font-weight:bold;">🛰️ Anvil/CB ก่อตัวสูง</span>`
+                        : '';
+
+                    // 6) เช็กชนตาราง Mission Slots วันนี้
+                    let slotImpactHtml = '';
+                    let md = window.__TODAY_MISSION_DATA__;
+                    if (md && !md.isNoMission && Array.isArray(md.timeSlots) && Array.isArray(md.missions)) {
+                        let todayYmd = new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0') + '-' + String(new Date().getDate()).padStart(2, '0');
+                        if (dateStartStr === todayYmd) {
+                            let alertHoursSet = new Set();
+                            windowRows.forEach(r => {
+                                let sc = (r.p1 === true ? 1 : 0) + (r.p2 === true ? 1 : 0) + (r.p3 === true ? 1 : 0);
+                                if (sc >= 2) alertHoursSet.add(parseInt(String(r.t).substring(11, 13), 10));
+                            });
+                            if (sP5_val) alertHoursSet.add(new Date().getHours());
+                            let impacted = [];
+                            md.timeSlots.forEach((sl, idx) => {
+                                let sq = (md.missions[idx] || '').trim();
+                                if (!sq) return;
+                                let sHr = parseInt(String(sl.start || '').slice(0, 2), 10);
+                                let eHr = parseInt(String(sl.end || '').slice(0, 2), 10);
+                                if (alertHoursSet.has(sHr) || alertHoursSet.has(eHr)) {
+                                    impacted.push(`${sl.start}-${sl.end} (${sq})`);
+                                }
+                            });
+                            if (impacted.length > 0) {
+                                slotImpactHtml = `<div>• <b>กระทบภารกิจวันนี้:</b> <span style="color:#ff5555;font-weight:bold;">⚠️ ${impacted.join(', ')}</span></div>`;
+                            }
+                        }
+                    }
+
+                    return `<div style="background:rgba(6,18,32,0.92);border:1px solid #38bdf8;border-left:5px solid #00ffcc;border-radius:6px;padding:10px 12px;margin-bottom:12px;text-align:left;font-size:clamp(12px,0.92vw,15px);line-height:1.65;">
+                        <div style="color:#00ffcc;font-weight:bold;border-bottom:1px dashed #2a3f5f;padding-bottom:4px;margin-bottom:6px;letter-spacing:0.5px;">✈️ PILOT BRIEF SUMMARY</div>
+                        <div>• <b>Flight Rule:</b> ${fltHtml}${gustBadge}</div>
+                        <div>• <b>Clouds:</b> ${cloudHtml}</div>
+                        <div>• <b>Wind Shear (SFC–5K):</b> ${shearHtml}${daHtml}</div>
+                        <div>• <b>Upwind METAR / ยอดเมฆ:</b> ${upwindHtml}${anvilHtml}</div>
+                        ${slotImpactHtml}
+                    </div>`;
+                })();
 
                 // --- สร้างกล่องอธิบายเหตุผลของ AI (Explainable AI) ฟอร์แมตมาตรฐาน ---
                 if(!eventHtml && !radarEventHtml) {
@@ -3593,9 +4065,9 @@ function renderTafTimeline(tafRaw) {
                     let isActive = (currentPillarTab === id);
                     let border = isActive ? `2px solid ${col}` : `1px solid #2a3f5f`;
                     let opac = isActive ? '1' : '0.6';
-                    return `<button onclick="switchPillarTab('${id}')" style="flex:1; background:${bg}; border:${border}; opacity:${opac}; border-radius:4px; padding:4px; cursor:pointer; display:flex; flex-direction:column; align-items:center; box-shadow:inset 0 0 10px rgba(0,0,0,0.5); transition:0.2s; outline:none;">
-                                <div style="font-size:0.8vw; color:#fff; font-weight:bold;">${label}</div>
-                                <div style="font-size:0.9vw; color:${col}; font-weight:bold;">${stat}</div>
+                    return `<button type="button" data-pillar-btn="${id}" data-pillar-col="${col}" onclick="switchPillarTab('${id}')" style="flex:1; background:${bg}; border:${border}; opacity:${opac}; border-radius:4px; padding:4px; cursor:pointer; display:flex; flex-direction:column; align-items:center; box-shadow:inset 0 0 10px rgba(0,0,0,0.5); transition:0.2s; outline:none;">
+                                <div style="font-size:clamp(10px,0.8vw,13px); color:#fff; font-weight:bold;">${label}</div>
+                                <div style="font-size:clamp(11px,0.9vw,14px); color:${col}; font-weight:bold;">${stat}</div>
                             </button>`;
                 }
                 
@@ -3839,6 +4311,7 @@ function renderTafTimeline(tafRaw) {
 
                     <!-- แท็บ 1: WX REPORT -->
                     <div id="ai-tab-summary" class="ai-report-tab-content ${currentAiReportTab === 'summary' ? '' : 'hide'}" role="tabpanel" aria-labelledby="btn-ai-tab-summary">
+                        ${pilotBriefHtml}
                         <div style="color:#a0aec0; font-size:1vw; margin-bottom:8px; border-bottom:1px dashed #4a5568; padding-bottom:4px;">รายละเอียดแยกตามช่วงเวลา:</div>
                         ${eventHtml}
                     </div>
@@ -5117,6 +5590,7 @@ function uwRender(){
                     const missions = dataObj.missions || Array(timeSlots.length).fill("");
                     const isNoMission = dataObj.isNoMission || false;
                     const noMissionText = dataObj.noMissionText || "ไม่มีภารกิจการบิน";
+                    window.__TODAY_MISSION_DATA__ = { date: dateStr, timeSlots: timeSlots, missions: missions, isNoMission: isNoMission };
 
                     let parsedNotam = (notamObj.parsedNotam && notamObj.parsedNotam.trim())
                         ? notamObj.parsedNotam.trim()
@@ -5511,7 +5985,8 @@ var CFG = {
   RADAR_COVER:0.08,
   RADAR_Z:7,
   RADAR_TILE_SUFFIX:'2/1_1.png',
-  HORIZON:12,
+  HORIZON:72,
+  BANNER_HORIZON:12,
   REFRESH:300000,
   SHOW_GREEN:false,
   DATA_STALE_MIN:20,
@@ -5552,8 +6027,8 @@ function pick(H,base,m,i){
 }
 function modelUrl(lat,lon){
   return 'https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+
-    '&hourly=precipitation_probability,precipitation,cape,temperature_2m,dewpoint_2m,windspeed_10m,winddirection_10m,windgusts_10m,visibility,cloud_cover_low'+
-    '&models='+CFG.MODELS.join(',')+'&timezone=Asia/Bangkok&forecast_days=2';
+    '&hourly=precipitation_probability,precipitation,cape,convective_inhibition,weather_code,temperature_2m,dewpoint_2m,windspeed_10m,winddirection_10m,windgusts_10m,visibility,cloud_cover_low,cloud_cover_mid,cloud_cover_high'+
+    '&models='+CFG.MODELS.join(',')+'&timezone=Asia/Bangkok&forecast_days=4';
 }
 function evalModels(d){
   var dynCfg = window.ATC_DYN_CFG || {
@@ -5568,11 +6043,13 @@ function evalModels(d){
     var lead=(ts-now)/3600000;
     if(lead<-0.6||lead>CFG.HORIZON) continue;
 
-    var pops=[], rains=[], capes=[], spd=[], mDict={}, agreeCount=0;
+    var pops=[], rains=[], capes=[], spd=[], temps=[], mDict={}, agreeCount=0;
     var validModelsCount = 0, validRainCount = 0, validCapeCount = 0, rainSum = 0;
     var p2Models05 = [], p2MaxRain = 0, p2MaxRainModel = "";
     var p3Models1000 = [], p3MaxCape = 0, p3MaxCapeModel = "", p3MaxGust = 0, p3MaxGustModel = "";
-    var cclVal = 0, maxWindSpd = null, maxWindDir = null, visibilities = [];
+    var cclLowArr = [], cclMidArr = [], cclHighArr = [];
+    var cinVals = [], wmoStormModels = [], maxWmo = 0;
+    var maxWindSpd = null, maxWindDir = null, visibilities = [];
 
     for(j=0;j<CFG.MODELS.length;j++){
       var m=CFG.MODELS[j];
@@ -5581,13 +6058,17 @@ function evalModels(d){
       var p=pick(H,'precipitation_probability',m,i);
       var r=pick(H,'precipitation',m,i);
       var c=pick(H,'cape',m,i);
+      var cin=pick(H,'convective_inhibition',m,i);
+      var wmo=pick(H,'weather_code',m,i);
       var t1=pick(H,'temperature_2m',m,i), td=pick(H,'dewpoint_2m',m,i);
       var g=pick(H,'windgusts_10m',m,i);
       var w=pick(H,'windspeed_10m',m,i), wd=pick(H,'winddirection_10m',m,i);
       var vis=pick(H,'visibility',m,i);
       var ccl=pick(H,'cloud_cover_low',m,i);
+      var ccm=pick(H,'cloud_cover_mid',m,i);
+      var cch=pick(H,'cloud_cover_high',m,i);
 
-      // --- ชดเชยข้อมูล (Fallback) ให้โมเดลที่ไม่ส่ง POP และ CAPE (เช่น JMA) ---
+      // ชดเชยข้อมูล (Fallback) ให้โมเดลที่ไม่ส่ง POP และ CAPE (เช่น JMA)
       if (r !== null && p === null) {
           if (r >= 2.5) p = 90;
           else if (r >= 1.0) p = 70;
@@ -5595,19 +6076,26 @@ function evalModels(d){
           else p = 0;
       }
       if (r !== null && c === null) {
-          c = 0; // ป้องกันค่า null เพื่อไม่ให้โมเดลถูกตัดทิ้ง
+          c = 0;
       }
-      // ------------------------------------------------------------
 
-      if(ccl != null && cclVal === 0) cclVal = ccl;
+      if(ccl != null) cclLowArr.push(ccl);
+      if(ccm != null) cclMidArr.push(ccm);
+      if(cch != null) cclHighArr.push(cch);
+      if(cin != null && Number.isFinite(cin)) cinVals.push(cin);
+      if(wmo != null && Number.isFinite(wmo)) {
+        if(wmo > maxWmo) maxWmo = wmo;
+        if(wmo === 95 || wmo === 96 || wmo === 99) wmoStormModels.push(mCleanName);
+      }
+      if(t1 != null && Number.isFinite(t1)) temps.push(t1);
       if(w != null && (maxWindSpd === null || w / 1.852 > maxWindSpd)) {
         maxWindSpd = w / 1.852;
         maxWindDir = wd;
       }
-      if(vis != null) visibilities.push(vis);
+      if(vis != null && Number.isFinite(vis)) visibilities.push(vis);
 
       if(p != null) { pops.push(p); validModelsCount++; }
-      if(t1 != null && td != null) spd.push(t1-td);
+      if(t1 != null && td != null && Number.isFinite(t1 - td)) spd.push(Math.max(0, t1 - td));
 
       var modelPass = false;
       if (p != null && r != null) {
@@ -5616,7 +6104,7 @@ function evalModels(d){
         else if (p >= 30 && r >= 1.0 && c >= 1200) { modelPass = true; }
       }
       if (modelPass) agreeCount++;
-      mDict[m] = { pop: p != null ? p : null, rain: r, cape: c, pass: modelPass };
+      mDict[m] = { pop: p != null ? p : null, rain: r, cape: c, cin: cin, wmo: wmo, pass: modelPass };
 
       if (r != null) {
         rains.push(r);
@@ -5649,23 +6137,71 @@ function evalModels(d){
     var p2_c3 = p2MaxRain >= dynCfg.p2_max;
     var p2Result = p2_c1 || p2_c2 || p2_c3;
 
+    // Anti-False-Alarm สำหรับเขตร้อนไทย: ใช้ CIN (แรงกดทับบรรยากาศ) + WMO 95/96/99 ร่วมกับ CAPE
+    var meanCin = cinVals.length ? (cinVals.reduce(function(a,b){return a+b;},0) / cinVals.length) : null;
+    var strongCap = (meanCin !== null && Math.abs(meanCin) >= 150);
+    var isWmoStorm = wmoStormModels.length > 0;
     var hasRainPotential = Math.max.apply(null, pops) >= 20 || p2MaxRain > 0;
-    var p3_c1 = hasRainPotential && (validCapeCount > 0) && (p3Models1000.length >= Math.ceil(validCapeCount * 0.5));
-    var p3_c2 = hasRainPotential && p3MaxCape >= 2000;
-    var p3_c3 = p3MaxGust >= dynCfg.p3_gust;
-    var p3Result = p3_c1 || p3_c2 || p3_c3;
+    var capAllowsStorm = (!strongCap || isWmoStorm || p2MaxRain >= 1.0);
 
-    var minSpd=spd.length?Math.min.apply(null,spd):null;
-    // คำนวณเพดานเมฆ (Ceiling) เฉพาะเมื่อมีเมฆชั้นต่ำ >= 50% หรือมีโอกาสเกิดฝนชัดเจน
-    var hasSignificantCloud = (cclVal >= 50) || (p2MaxRain >= 0.2) || (Math.max.apply(null, pops) >= 50);
-    var estCeiling = (minSpd !== null && hasSignificantCloud) ? Math.max(200, Math.round(minSpd * 400)) : null;
+    var p3_c1 = hasRainPotential && capAllowsStorm && (validCapeCount > 0) && (p3Models1000.length >= Math.ceil(validCapeCount * 0.5));
+    var p3_c2 = hasRainPotential && capAllowsStorm && p3MaxCape >= 2000;
+    var p3_c3 = p3MaxGust >= dynCfg.p3_gust;
+    var p3_wmo = isWmoStorm && (p2MaxRain >= 0.5 || Math.max.apply(null, pops) >= 40);
+    var p3Result = p3_c1 || p3_c2 || p3_c3 || p3_wmo;
+
+    // --- คำนวณเมฆ 3 ชั้น และฐานเมฆแบบสมจริงทางการบิน (ไม่ต่ำกว่าความเป็นจริง) ---
+    var cclLow = cclLowArr.length ? Math.round(cclLowArr.reduce(function(a,b){return a+b;},0) / cclLowArr.length) : 0;
+    var cclMid = cclMidArr.length ? Math.round(cclMidArr.reduce(function(a,b){return a+b;},0) / cclMidArr.length) : 0;
+    var cclHigh = cclHighArr.length ? Math.round(cclHighArr.reduce(function(a,b){return a+b;},0) / cclHighArr.length) : 0;
+
+    // ใช้ค่ามัธยฐาน (Median) ของ T-Td แทน Math.min เพื่อกันโมเดลเดียวที่ชื้นเกินจริงดึงฐานเมฆร่วง
+    var medSpread = null;
+    if(spd.length){
+      spd.sort(function(a,b){ return a - b; });
+      var midIdx = Math.floor(spd.length / 2);
+      medSpread = (spd.length % 2 === 1) ? spd[midIdx] : ((spd[midIdx - 1] + spd[midIdx]) / 2);
+    }
+
+    var minVis = visibilities.length ? Math.min.apply(null, visibilities)
+      : (p2MaxRain > 10 ? 1500 : (p2MaxRain > 2.5 ? 3000 : (p2MaxRain > 0 ? 6000 : 10000)));
+
+    var estCeiling = null;
+    var ceilingLabel = (cclLow >= 25) ? 'SCT (ไม่มีเพดานต่ำ)' : 'FEW/CLR (ฟ้าเปิด)';
+    if (cclLow >= 65) {
+      // เพดานเมฆชั้นต่ำจริง (BKN >= 65% / OVC >= 88%)
+      var rawLcl = (medSpread !== null) ? (medSpread * 410) : 2500;
+      // กันกับดักความชื้นผิวดินตอนเช้า/หลังฝน (หากไม่มีหมอกหนาและฝนไม่หนัก ฐานเมฆเขตร้อนไม่ควรต่ำเกินจริง)
+      if (minVis >= 8000 && p2MaxRain < 0.5) rawLcl = Math.max(2000, rawLcl);
+      else if (minVis >= 5000 && p2MaxRain < 2.5) rawLcl = Math.max(1500, rawLcl);
+      else if (minVis >= 3000 && p2MaxRain < 5.0) rawLcl = Math.max(1000, rawLcl);
+      else rawLcl = Math.max(500, rawLcl);
+      estCeiling = Math.round(rawLcl / 100) * 100;
+      ceilingLabel = '~' + estCeiling + ' FT (' + (cclLow >= 88 ? 'OVC' : 'BKN') + ')';
+    } else if (p2MaxRain >= 2.5 || isWmoStorm) {
+      var stormLcl = (medSpread !== null) ? Math.max(1500, medSpread * 410) : 2500;
+      estCeiling = Math.round(stormLcl / 100) * 100;
+      ceilingLabel = '~' + estCeiling + ' FT (CB/SHRA)';
+    } else if (cclMid >= 65) {
+      estCeiling = null;
+      ceilingLabel = 'MID BKN/OVC (>7,000 FT)';
+    }
+
+    // ประเมิน Flight Category รายชั่วโมง (มาตรฐาน ICAO: IMC เมื่อ Vis < 5km หรือ BKN/OVC < 1500ft)
+    var flightCat = 'VMC';
+    if (minVis < 5000 || (estCeiling !== null && estCeiling < 1500)) flightCat = 'IMC';
+    else if (minVis < 8000 || (estCeiling !== null && estCeiling < 3000)) flightCat = 'MVMC';
+
+    var meanTemp = temps.length ? +(temps.reduce(function(a,b){return a+b;},0) / temps.length).toFixed(1) : null;
 
     rows.push({ t:T[i], lead:lead, agree:agreeCount, mDict:mDict,
-      maxPop:Math.max.apply(null,pops), rain:p2MaxRain, cape:p3MaxCape, spread:minSpd, ceiling:estCeiling, gust:p3MaxGust,
-      wSpd:maxWindSpd, wDir:maxWindDir, visibility:visibilities.length?Math.min.apply(null,visibilities):null,
+      maxPop:Math.max.apply(null,pops), rain:p2MaxRain, cape:p3MaxCape, cin:meanCin, wmo:maxWmo,
+      spread:medSpread, ceiling:estCeiling, ceilingLabel:ceilingLabel, flightCat:flightCat,
+      cclLow:cclLow, cclMid:cclMid, cclHigh:cclHigh, tempC:meanTemp,
+      gust:p3MaxGust, wSpd:maxWindSpd, wDir:maxWindDir, visibility:minVis,
       p1:p1Result, p2:p2Result, p3:p3Result,
       p2Breakdown: { c1: p2_c1, c2: p2_c2, c3: p2_c3, m05: p2Models05, mean: p2Mean, max: p2MaxRain, maxM: p2MaxRainModel, vCount: validRainCount },
-      p3Breakdown: { c1: p3_c1, c2: p3_c2, c3: p3_c3, m1000: p3Models1000, max: p3MaxCape, maxM: p3MaxCapeModel, gust: p3MaxGust, gustM: p3MaxGustModel, vCount: validCapeCount }
+      p3Breakdown: { c1: p3_c1, c2: p3_c2, c3: p3_c3, wmo: p3_wmo, wmoM: wmoStormModels, strongCap: strongCap, cin: meanCin, m1000: p3Models1000, max: p3MaxCape, maxM: p3MaxCapeModel, gust: p3MaxGust, gustM: p3MaxGustModel, vCount: validCapeCount }
     });
   }
   return rows;
@@ -5779,7 +6315,7 @@ function loadImg(src){
     im.src=src;
   });
 }
-/* ===== frameScan ใหม่: เพิ่ม valid / nearest / rainAtTarget ===== */
+/* ===== frameScan ใหม่: เพิ่ม valid / nearest / rainAtTarget / TREC 40x40 grid ===== */
 function frameScan(host,path,lat,lon){
   var z=CFG.RADAR_Z, c=toPx(lat,lon,z);
   var r=Math.max(8,Math.round(CFG.RADAR_NM*NM2KM*1000/mpp(lat,z)));
@@ -5806,12 +6342,14 @@ function frameScan(host,path,lat,lon){
     catch(e){
       return { dataStatus:'UNKNOWN', why:'CORS/canvas getImageData ล้มเหลว: '+e.message,
                coveragePct:null, validDataPct:0, rainAtTarget:null,
-                  nearestRainNM:null, sectorsNM:{}, cx:null, cy:null,
-                  tileInfo:{total:totalTiles,ok:loadedTiles,fail:failedTiles},
+               nearestRainNM:null, nearestBearingDeg:null, sectorsNM:{}, sectorsMaxNM:{},
+               rainGrid:null, gridSize:0, cellNM:null, cx:null, cy:null,
+               tileInfo:{total:totalTiles,ok:loadedTiles,fail:failedTiles},
                frameRaw:null };
     }
     var rainPx=0, validPx=0, circlePx=0;
     var nearestDistPx = Infinity;
+    var nearDx = null, nearDy = null;
     var rtR2 = CFG.RAIN_AT_TARGET_RADIUS_PX * CFG.RAIN_AT_TARGET_RADIUS_PX;
     var rainAtTarget = false;
     var sectorMapPx = { E:Infinity, SE:Infinity, S:Infinity, SW:Infinity, W:Infinity, NW:Infinity, N:Infinity, NE:Infinity };
@@ -5819,6 +6357,8 @@ function frameScan(host,path,lat,lon){
     var secNames = ["E","SE","S","SW","W","NW","N","NE"];
     var px, py, dx, dy, dx2dy2, o, rC, gC, bC, aC;
     var maxIntensity = 0; // ตัวแปรเก็บความรุนแรงฝน (1=เบา, 2=ปานกลาง, 3=หนัก)
+    var GRID = 40;
+    var rainGrid = new Uint8Array(GRID * GRID);
 
     for(py=0;py<size;py++){
       for(px=0;px<size;px++){
@@ -5847,7 +6387,13 @@ function frameScan(host,path,lat,lon){
         else if (rC > 180 && gC >= 130) currentInten = 2; // เหลือง/ส้ม (Moderate)
         if (currentInten > maxIntensity) maxIntensity = currentInten;
 
-        if(dx2dy2 <= nearestDistPx) nearestDistPx = dx2dy2;
+        // บันทึกค่าลงกริด 40x40 สำหรับคำนวณทิศทางการเคลื่อนตัวของกลุ่มฝนจริง (TREC)
+        var gx = Math.min(GRID - 1, Math.floor((px / size) * GRID));
+        var gy = Math.min(GRID - 1, Math.floor((py / size) * GRID));
+        var gIdx = gy * GRID + gx;
+        if (currentInten > rainGrid[gIdx]) rainGrid[gIdx] = currentInten;
+
+        if(dx2dy2 < nearestDistPx) { nearestDistPx = dx2dy2; nearDx = dx; nearDy = dy; }
         if(dx2dy2 <= rtR2) rainAtTarget = true;
         var ang = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
         var secIdx = Math.round(ang / 45) % 8;
@@ -5861,8 +6407,11 @@ function frameScan(host,path,lat,lon){
     if (rainPx < 5) {
         rainPx = 0;
         nearestDistPx = Infinity;
+        nearDx = null;
+        nearDy = null;
         rainAtTarget = false;
         maxIntensity = 0;
+        rainGrid.fill(0);
         for (var sector in sectorMapPx) {
             sectorMapPx[sector] = Infinity;
             sectorMaxPx[sector] = 0;
@@ -5875,6 +6424,9 @@ function frameScan(host,path,lat,lon){
     var validPct = circlePx>0 ? (validPx/circlePx) : 0;
     var nearestNM = isFinite(nearestDistPx) && nearestDistPx < Infinity ? Math.sqrt(nearestDistPx)*nmpp : null;
     if(rainAtTarget && nearestNM !== null) nearestNM = Math.max(0, nearestNM);
+    var nearestBearingDeg = (nearDx !== null && nearDy !== null && (nearDx !== 0 || nearDy !== 0))
+      ? Math.round((Math.atan2(nearDx, -nearDy) * 180 / Math.PI + 360) % 360)
+      : null;
     var sectorsNM = {};
     var sectorsMaxNM = {};
     for(var k in sectorMapPx) {
@@ -5900,17 +6452,115 @@ function frameScan(host,path,lat,lon){
       validDataPct: +(validPct*100).toFixed(2),
       rainAtTarget: rainAtTarget,
       nearestRainNM: nearestNM!==null ? +nearestNM.toFixed(1) : null,
+      nearestBearingDeg: nearestBearingDeg,
       sectorsNM: sectorsNM,
       sectorsMaxNM: sectorsMaxNM,
       intensityLevel: maxIntensity,
       intensityText: intenText,
+      rainGrid: rainGrid,
+      gridSize: GRID,
+      cellNM: +((size * nmpp) / GRID).toFixed(3),
       tileInfo: { total: totalTiles, ok: loadedTiles, fail: failedTiles },
       frameRaw: { rainPx:rainPx, validPx:validPx, circlePx:circlePx, rPx:r, kmpp:kmpp }
     };
   });
 }
 
-/* ===== radarPillar ใหม่: แยก dataStatus / meetsCriterion (null=UNKNOWN) ===== */
+/* ===== TREC: คำนวณทิศทางและความเร็วกลุ่มฝนจริงจาก 2 เฟรมเรดาร์ (Normalized Cross-Correlation) ===== */
+function computeRadarMotion_(a, b, dtMin){
+  if(!a || !b || !a.rainGrid || !b.rainGrid) return null;
+  if(!Number.isFinite(dtMin) || dtMin < 5 || dtMin > 60) return null;
+  if(!a.frameRaw || !b.frameRaw || a.frameRaw.rainPx < 10 || b.frameRaw.rainPx < 10) return null;
+  var G = a.gridSize || 40;
+  if(b.gridSize !== G || !Number.isFinite(b.cellNM) || b.cellNM <= 0) return null;
+
+  var gA = a.rainGrid, gB = b.rainGrid;
+  var ptsA = [], sumA2 = 0, sumB2 = 0, idx, v;
+  for(idx = 0; idx < G * G; idx++){
+    v = gA[idx];
+    if(v > 0){
+      ptsA.push({ x: idx % G, y: (idx / G) | 0, w: v });
+      sumA2 += v * v;
+    }
+    v = gB[idx];
+    if(v > 0) sumB2 += v * v;
+  }
+  if(ptsA.length < 3 || sumA2 <= 0 || sumB2 <= 0) return null;
+
+  var denom = Math.sqrt(sumA2 * sumB2);
+  var dtHrs = dtMin / 60;
+  // จำกัดระยะค้นหาให้ไม่เกินความเร็วกลุ่มฝนสูงสุดตามหลักอุตุนิยมวิทยา (55 KT)
+  var maxShift = Math.max(2, Math.min(12, Math.ceil((55 * dtHrs) / b.cellNM)));
+  var bestScore = -1, bestSx = 0, bestSy = 0, bestOverlap = 0;
+  var scoreMap = {};
+  var sx, sy, p, nx, ny, bv, dot, ov, score;
+
+  for(sy = -maxShift; sy <= maxShift; sy++){
+    for(sx = -maxShift; sx <= maxShift; sx++){
+      dot = 0; ov = 0;
+      for(p = 0; p < ptsA.length; p++){
+        nx = ptsA[p].x + sx;
+        ny = ptsA[p].y + sy;
+        if(nx < 0 || nx >= G || ny < 0 || ny >= G) continue;
+        bv = gB[ny * G + nx];
+        if(bv > 0){
+          dot += ptsA[p].w * bv;
+          ov++;
+        }
+      }
+      score = dot / denom;
+      scoreMap[sx + ',' + sy] = score;
+      if(score > bestScore + 1e-6 || (Math.abs(score - bestScore) <= 1e-6 && (sx*sx + sy*sy) < (bestSx*bestSx + bestSy*bestSy))){
+        bestScore = score;
+        bestSx = sx;
+        bestSy = sy;
+        bestOverlap = ov;
+      }
+    }
+  }
+
+  // ความเชื่อมั่นต่ำเกินไป (เช่น ฝนเพิ่งเกิดใหม่คนละจุด) -> คืน null เพื่อให้ Fallback ไปใช้ลมชั้นบน
+  if(bestScore < 0.30 || bestOverlap < 3) return null;
+
+  // ปรับละเอียดระดับ Sub-cell (3x3 weighted peak)
+  var wSum = 0, xSum = 0, ySum = 0, ox, oy, sc;
+  var threshold = bestScore * 0.75;
+  for(oy = -1; oy <= 1; oy++){
+    for(ox = -1; ox <= 1; ox++){
+      sc = scoreMap[(bestSx + ox) + ',' + (bestSy + oy)] || 0;
+      if(sc >= threshold){
+        var wt = sc - threshold + 0.001;
+        wSum += wt;
+        xSum += (bestSx + ox) * wt;
+        ySum += (bestSy + oy) * wt;
+      }
+    }
+  }
+  var subSx = wSum > 0 ? (xSum / wSum) : bestSx;
+  var subSy = wSum > 0 ? (ySum / wSum) : bestSy;
+
+  var moveEastNM = subSx * b.cellNM;
+  var moveNorthNM = -subSy * b.cellNM; // แกน Y ของ Canvas ชี้ลงใต้ จึงกลับเครื่องหมายเป็นทิศเหนือ
+  var dispNM = Math.hypot(moveEastNM, moveNorthNM);
+  var spdKt = dispNM / dtHrs;
+  if(spdKt > 60) return null;
+
+  var headingDeg = dispNM > 0.05 ? ((Math.atan2(moveEastNM, moveNorthNM) * 180 / Math.PI + 360) % 360) : null;
+  var fromDirDeg = headingDeg !== null ? ((headingDeg + 180) % 360) : null;
+
+  return {
+    spdKt: +spdKt.toFixed(1),
+    headingDeg: headingDeg !== null ? Math.round(headingDeg) : null,
+    fromDirDeg: fromDirDeg !== null ? Math.round(fromDirDeg) : null,
+    confidence: +bestScore.toFixed(2),
+    overlapCells: bestOverlap,
+    dtMin: Math.round(dtMin),
+    deltaNearestNM: (Number.isFinite(a.nearestRainNM) && Number.isFinite(b.nearestRainNM))
+      ? +(a.nearestRainNM - b.nearestRainNM).toFixed(1) : null
+  };
+}
+
+/* ===== radarPillar ใหม่: แยก dataStatus / meetsCriterion + TREC Storm Tracking ===== */
 function radarPillar(lat,lon){
   if(lat===null || lon===null || !isFinite(lat) || !isFinite(lon)){
     return Promise.resolve({ dataStatus:'UNKNOWN', state:'UNKNOWN',
@@ -5925,235 +6575,440 @@ function radarPillar(lat,lon){
   return fetch('https://api.rainviewer.com/public/weather-maps.json')
   .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
   .then(function(j){
-    var host=j.host, past=(j.radar&&j.radar.past)||[], nc=(j.radar&&j.radar.nowcast)||[];
-    if(!past.length) return { dataStatus:'UNKNOWN', state:'UNKNOWN',
-      meetsCriterion:null, why:'RainViewer ไม่มีเฟรมเรดาร์ย้อนหลัง',
-      coveragePct:null, validDataPct:0, rainAtTarget:null, nearestRainNM:null, sectorsNM:{}, threatLevel:'GREEN',
-      prev:null, next:null, closing:null, holding:null, motionStatus:'NO_FRAMES',
-      frameTime:null, targetRevision:_rev };
-    var fN=past[past.length-1],
-        fP=past[Math.max(0, past.length-4)],
-        fF=nc.length?nc[Math.min(1, nc.length-1)]:null;
+    var host=j.host, past=(j.radar&&j.radar.past)||[];
+    if(!past.length) return radarBackupNowcast_(lat, lon, _rev, 'RainViewer ไม่มีเฟรมย้อนหลัง');
+    var fN = past[past.length - 1];
+    // ใช้เฟรมย้อนหลัง ~20 นาที (เหมาะกับอายุเซลล์ฝนเขตร้อนไทย และให้ความแม่นยำในการจับคู่ภาพสูงสุด)
+    var fP = past[Math.max(0, past.length - 3)];
     var frameTimeSec = fN.time;
+    var dtMin = (fN && fP && fN.time && fP.time) ? Math.round((fN.time - fP.time) / 60) : 0;
     var ageMin = frameTimeSec ? Math.max(0, Math.round((Date.now()/1000 - frameTimeSec)/60)) : null;
     var isStale = (ageMin !== null && ageMin > CFG.DATA_STALE_MIN);
-    return frameScan(host, fP.path, lat, lon).then(function(a){
-      return frameScan(host, fN.path, lat, lon).then(function(b){
-        var nxP = fF ? frameScan(host, fF.path, lat, lon) : Promise.resolve(null);
-        return nxP.then(function(c){
-          if(!b || (b.dataStatus!=='OK' && b.dataStatus!=='PARTIAL')){
-            return Object.assign({}, b||{}, {
-              state:'UNKNOWN', meetsCriterion:null,
-              prev:null, next:null, closing:null, holding:null,
-              motionStatus:'SCAN_FAILED', frameTime:frameTimeSec, targetRevision:_rev,
-              ageMin:ageMin, stale:isStale,
-              why: b ? (b.why || 'สแกนเรดาร์ล้มเหลว') : 'สแกนเรดาร์ไม่มีผลลัพธ์ (CORS / Canvas)'
-            });
-          }
-          var newCov = b.coveragePct;
-          var rainHere = !!b.rainAtTarget;
-          var b_nr = b.nearestRainNM;
-          var closing = null;
-          var motionStatus = 'ทรงตัว หรือไม่ชัดเจน';
-          var movStr = 'STNR';
 
-          // Select steering wind by live radar intensity, distant storm scale, and model potential.
-          var steeringSpd = null;
-          var steeringDir = null;
-          var steeringSource = 'เรดาร์';
-          var eng = window.ATC_ALERT_ENGINE ? window.ATC_ALERT_ENGINE.last : null;
-          var rainRate = eng && eng.hour && eng.hour.rain != null ? eng.hour.rain : 0;
-          var capeVal = eng && eng.hour && eng.hour.cape != null ? eng.hour.cape : 0;
-          var gustVal = eng && eng.hour && eng.hour.gust != null ? eng.hour.gust : 0;
+    // หากภาพเรดาร์ RainViewer ค้างเกิน 20 นาที ให้สลับไปใช้ระบบสำรองทันที
+    if(isStale) return radarBackupNowcast_(lat, lon, _rev, 'RainViewer ค้าง ' + ageMin + ' นาที');
 
-          var rdrInten = b.intensityLevel || 0;
-          var targetAlts = [5000];
-          var sourceLabel = 'ลมระดับ 5000 ft';
+    var scanPrev = (fP && fP.path !== fN.path) ? frameScan(host, fP.path, lat, lon) : Promise.resolve(null);
+    var scanNow  = frameScan(host, fN.path, lat, lon);
 
-          // หากเรดาร์พบฝนหนัก (สีแดง/เหลืองเข้ม) หรือฝนปานกลางระยะไกล หรือ CAPE สูง ให้ใช้ Deep-Layer Mean Wind (5K-15K ft)
-          if (rdrInten >= 3 || (rdrInten === 2 && (newCov >= 3.0 || (b_nr !== null && b_nr > 15))) || (rainRate >= 2.5 && (capeVal >= 1000 || gustVal >= 25)) || capeVal >= 1500) {
-            targetAlts = [5000, 7000, 10000, 15000];
-            sourceLabel = 'ลมเฉลี่ยชั้น 5,000-15,000 ft (Deep-Layer)';
-          } else if (rdrInten === 2 || (b_nr !== null && b_nr > 20 && rdrInten >= 1) || rainRate >= 1.0 || capeVal >= 800) {
-            targetAlts = [5000, 7000, 10000];
-            sourceLabel = 'ลมเฉลี่ยชั้น 5,000-10,000 ft (Mid-Layer)';
-          }
+    return Promise.all([scanPrev, scanNow]).then(function(scans){
+      var a = scans[0], b = scans[1];
+      if(!b || (b.dataStatus!=='OK' && b.dataStatus!=='PARTIAL')){
+        return radarBackupNowcast_(lat, lon, _rev, b && b.why ? b.why : 'สแกนเรดาร์ล้มเหลว');
+      }
+      var newCov = b.coveragePct;
+      var rainHere = !!b.rainAtTarget;
+      var b_nr = b.nearestRainNM;
+      var closing = null;
+      var motionStatus = 'ทรงตัว หรือไม่ชัดเจน';
+      var movStr = 'STNR';
 
-          if(typeof uwState !== 'undefined' && Array.isArray(uwState.rows)){
-            var uSum = 0, vSum = 0, uCount = 0;
-            for(var ai = 0; ai < targetAlts.length; ai++){
-              var rowMatch = uwState.rows.find(function(r){ return r.ft === targetAlts[ai]; });
-              if(rowMatch && Number.isFinite(rowMatch.dir) && Number.isFinite(rowMatch.spd)){
-                var rad = rowMatch.dir * Math.PI / 180;
-                uSum += -rowMatch.spd * Math.sin(rad);
-                vSum += -rowMatch.spd * Math.cos(rad);
-                uCount++;
-              }
-            }
-            if(uCount > 0){
-              var uAvg = uSum / uCount, vAvg = vSum / uCount;
-              steeringSpd = Math.hypot(uAvg, vAvg);
-              steeringDir = (Math.atan2(-uAvg, -vAvg) * 180 / Math.PI + 360) % 360;
-              steeringSource = sourceLabel;
-            }
-          }
+      // 1) คำนวณทิศทางและความเร็วกลุ่มฝนจริงจาก 2 เฟรมเรดาร์ (TREC)
+      var radarMotion = (a && (a.dataStatus === 'OK' || a.dataStatus === 'PARTIAL'))
+        ? computeRadarMotion_(a, b, dtMin) : null;
 
-          // Compare the storm's downwind heading against its nearest radar sector.
-          if(steeringSpd !== null && steeringDir !== null &&
-             b.sectorsNM && Object.keys(b.sectorsNM).length > 0){
-            var minNM = Infinity, minSec = '';
-            var secAngles = {N:0, NE:45, E:90, SE:135, S:180, SW:225, W:270, NW:315};
-            for(var k in b.sectorsNM){
-              if(b.sectorsNM[k] < minNM){
-                minNM = b.sectorsNM[k];
-                minSec = k;
-              }
-            }
-            var stormBearing = secAngles[minSec] !== undefined ? secAngles[minSec] : null;
-            if(stormBearing !== null){
-              var stormHeading = (steeringDir + 180) % 360;
-              var dirs = ['N','NE','E','SE','S','SW','W','NW'];
-              var dirIdx = Math.round(stormHeading / 45) % 8;
-              movStr = 'MOV ' + dirs[dirIdx];
-              var angleDiff = Math.abs(stormHeading - stormBearing);
-              if(angleDiff > 180) angleDiff = 360 - angleDiff;
+      var steeringSpd = null;
+      var stormHeading = null;
+      var steeringSource = 'เรดาร์';
+      var motionMethod = 'NONE';
 
-              if(steeringSpd < 3){
-                closing = null;
-                motionStatus = 'เคลื่อนตัวช้า/ทรงตัว (Stationary)';
-                movStr = 'STNR';
-              } else if(angleDiff > 110){
-                closing = true;
-                motionStatus = 'พุ่งเข้าหาสนามบิน (Closing)';
-              } else if(angleDiff < 70){
-                closing = false;
-                motionStatus = 'เคลื่อนตัวออกห่าง (Moving Away)';
-              } else {
-                closing = null;
-                motionStatus = 'เคลื่อนเฉียดบริเวณโดยรอบ (Grazing)';
-              }
+      if(radarMotion){
+        steeringSpd = radarMotion.spdKt;
+        stormHeading = radarMotion.headingDeg;
+        motionMethod = 'RADAR_TREC';
+        steeringSource = 'เรดาร์จริง (TREC ' + radarMotion.dtMin + ' นาที | ความเชื่อมั่น ' + Math.round(radarMotion.confidence * 100) + '%)';
+      } else {
+        // 2) Fallback: ใช้ลมชั้นบนเมื่อเรดาร์ยังจับคู่ภาพไม่ได้ (เช่น ฝนเพิ่งเกิดใหม่)
+        var steeringDir = null;
+        var eng = window.ATC_ALERT_ENGINE ? window.ATC_ALERT_ENGINE.last : null;
+        var rainRate = eng && eng.hour && eng.hour.rain != null ? eng.hour.rain : 0;
+        var capeVal = eng && eng.hour && eng.hour.cape != null ? eng.hour.cape : 0;
+        var gustVal = eng && eng.hour && eng.hour.gust != null ? eng.hour.gust : 0;
+
+        var rdrInten = b.intensityLevel || 0;
+        var targetAlts = [5000];
+        var sourceLabel = 'ลมระดับ 5000 ft (สำรอง)';
+
+        if (rdrInten >= 3 || (rdrInten === 2 && (newCov >= 3.0 || (b_nr !== null && b_nr > 15))) || (rainRate >= 2.5 && (capeVal >= 1000 || gustVal >= 25)) || capeVal >= 1500) {
+          targetAlts = [5000, 7000, 10000, 15000];
+          sourceLabel = 'ลมเฉลี่ยชั้น 5,000-15,000 ft (สำรอง)';
+        } else if (rdrInten === 2 || (b_nr !== null && b_nr > 20 && rdrInten >= 1) || rainRate >= 1.0 || capeVal >= 800) {
+          targetAlts = [5000, 7000, 10000];
+          sourceLabel = 'ลมเฉลี่ยชั้น 5,000-10,000 ft (สำรอง)';
+        }
+
+        if(typeof uwState !== 'undefined' && Array.isArray(uwState.rows)){
+          var uSum = 0, vSum = 0, uCount = 0;
+          for(var ai = 0; ai < targetAlts.length; ai++){
+            var rowMatch = uwState.rows.find(function(r){ return r.ft === targetAlts[ai]; });
+            if(rowMatch && Number.isFinite(rowMatch.dir) && Number.isFinite(rowMatch.spd)){
+              var rad = rowMatch.dir * Math.PI / 180;
+              uSum += -rowMatch.spd * Math.sin(rad);
+              vSum += -rowMatch.spd * Math.cos(rad);
+              uCount++;
             }
           }
-          else if(rainHere){
+          if(uCount > 0){
+            var uAvg = uSum / uCount, vAvg = vSum / uCount;
+            steeringSpd = Math.hypot(uAvg, vAvg);
+            steeringDir = (Math.atan2(-uAvg, -vAvg) * 180 / Math.PI + 360) % 360;
+            stormHeading = (steeringDir + 180) % 360;
+            steeringSource = sourceLabel;
+            motionMethod = 'UPPER_WIND_FALLBACK';
+          }
+        }
+      }
+
+      // 3) เทียบทิศทางการเคลื่อนตัวของกลุ่มฝนกับตำแหน่งกลุ่มฝนที่ใกล้เป้าหมายที่สุด
+      var dirs = ['N','NE','E','SE','S','SW','W','NW'];
+      var stormBearing = Number.isFinite(b.nearestBearingDeg) ? b.nearestBearingDeg : null;
+      if(stormBearing === null && b.sectorsNM && Object.keys(b.sectorsNM).length > 0){
+        var minNM = Infinity, minSec = '';
+        var secAngles = {N:0, NE:45, E:90, SE:135, S:180, SW:225, W:270, NW:315};
+        for(var k in b.sectorsNM){
+          if(b.sectorsNM[k] < minNM){
+            minNM = b.sectorsNM[k];
+            minSec = k;
+          }
+        }
+        if(secAngles[minSec] !== undefined) stormBearing = secAngles[minSec];
+      }
+
+      if(steeringSpd !== null && stormHeading !== null && steeringSpd >= 3){
+        var dirIdx = Math.round(stormHeading / 45) % 8;
+        movStr = 'MOV ' + dirs[dirIdx];
+      } else {
+        movStr = 'STNR';
+      }
+
+      if(rainHere){
+        closing = true;
+        motionStatus = 'ฝนตกทับสนามบิน (Overhead' + (movStr !== 'STNR' ? ' / ' + movStr : '') + ')';
+      } else if(steeringSpd !== null && stormBearing !== null){
+        if(steeringSpd < 3 || stormHeading === null){
+          closing = null;
+          motionStatus = 'เคลื่อนตัวช้า/ทรงตัว (Stationary)';
+          movStr = 'STNR';
+        } else {
+          var angleDiff = Math.abs(stormHeading - stormBearing);
+          if(angleDiff > 180) angleDiff = 360 - angleDiff;
+          var actualApproaching = radarMotion && Number.isFinite(radarMotion.deltaNearestNM) && radarMotion.deltaNearestNM >= 1.5;
+
+          if(angleDiff > 110 || (angleDiff >= 95 && actualApproaching)){
             closing = true;
-            motionStatus = 'ฝนตกทับสนามบิน (Overhead)';
+            motionStatus = 'พุ่งเข้าหาสนามบิน (Closing)';
+          } else if(angleDiff < 70 && !actualApproaching){
+            closing = false;
+            motionStatus = 'เคลื่อนตัวออกห่าง (Moving Away)';
+          } else {
+            closing = null;
+            motionStatus = 'เคลื่อนเฉียดบริเวณโดยรอบ (Grazing)';
           }
+        }
+      }
 
-          var stormDiameterNM = null;
-          if(b.sectorsNM && b.sectorsMaxNM && Object.keys(b.sectorsNM).length > 0){
-            var nearestSec = '';
-            var minDist = Infinity;
-            for(var sk in b.sectorsNM){
-              if(b.sectorsNM[sk] < minDist){
-                minDist = b.sectorsNM[sk];
-                nearestSec = sk;
-              }
-            }
-            if(nearestSec && Number.isFinite(b.sectorsMaxNM[nearestSec])){
-              var radialDepth = b.sectorsMaxNM[nearestSec] - b.sectorsNM[nearestSec];
-              stormDiameterNM = Math.max(2.0, Math.min(15.0, +(radialDepth + 1.5).toFixed(1)));
-            }
-          } else if(b.frameRaw && Number.isFinite(b.frameRaw.rainPx) &&
-             b.frameRaw.rainPx > 0 && Number.isFinite(b.frameRaw.kmpp)){
-            var stormAreaSqKm = b.frameRaw.rainPx *
-              b.frameRaw.kmpp * b.frameRaw.kmpp;
-            stormDiameterNM = Math.max(
-              2,
-              Math.min(12, (Math.sqrt(stormAreaSqKm / Math.PI) * 2) / 1.852)
-            );
+      var stormDiameterNM = null;
+      if(b.sectorsNM && b.sectorsMaxNM && Object.keys(b.sectorsNM).length > 0){
+        var nearestSec = '';
+        var minDist = Infinity;
+        for(var sk in b.sectorsNM){
+          if(b.sectorsNM[sk] < minDist){
+            minDist = b.sectorsNM[sk];
+            nearestSec = sk;
           }
-          var etaStr = null, etdStr = null;
-          if(Number.isFinite(steeringSpd) && steeringSpd > 0 &&
-             stormDiameterNM !== null){
-            if(b_nr !== null && b_nr > 5 && closing === true){
-              var etaMins = Math.round(((b_nr - 5) / steeringSpd) * 60);
-              var durationMins = Math.round((stormDiameterNM / steeringSpd) * 60);
-              var dETA = new Date(Date.now() + etaMins * 60000);
-              var dETD = new Date(dETA.getTime() + durationMins * 60000);
-              etaStr = String(dETA.getHours()).padStart(2, '0') + ':' +
-                String(dETA.getMinutes()).padStart(2, '0');
-              etdStr = String(dETD.getHours()).padStart(2, '0') + ':' +
-                String(dETD.getMinutes()).padStart(2, '0');
-            } else if(b_nr !== null && b_nr <= 5){
-              var passMins = Math.round((stormDiameterNM / steeringSpd) * 60);
-              var dETDNow = new Date(Date.now() + passMins * 60000);
-              etdStr = String(dETDNow.getHours()).padStart(2, '0') + ':' +
-                String(dETDNow.getMinutes()).padStart(2, '0');
-            }
-          }
+        }
+        if(nearestSec && Number.isFinite(b.sectorsMaxNM[nearestSec])){
+          var radialDepth = b.sectorsMaxNM[nearestSec] - b.sectorsNM[nearestSec];
+          stormDiameterNM = Math.max(2.0, Math.min(15.0, +(radialDepth + 1.5).toFixed(1)));
+        }
+      } else if(b.frameRaw && Number.isFinite(b.frameRaw.rainPx) &&
+         b.frameRaw.rainPx > 0 && Number.isFinite(b.frameRaw.kmpp)){
+        var stormAreaSqKm = b.frameRaw.rainPx *
+          b.frameRaw.kmpp * b.frameRaw.kmpp;
+        stormDiameterNM = Math.max(
+          2,
+          Math.min(12, (Math.sqrt(stormAreaSqKm / Math.PI) * 2) / 1.852)
+        );
+      }
 
-          var threatLevel = 'GREEN';
-          if(b_nr !== null && !isStale) {
-              if (b_nr <= 5) threatLevel = 'RED';
-              else if (b_nr <= 10 && closing === true) threatLevel = 'RED';
-              else if (b_nr <= 10) threatLevel = 'AMBER';
-              else if (b_nr <= 20) threatLevel = 'AMBER';
-          }
-          var meets = (threatLevel === 'RED' || threatLevel === 'AMBER');
-          var stStr = meets ? 'PASS' : 'FAIL';
-          var ds = isStale ? 'STALE' : b.dataStatus;
-          return {
-            dataStatus: ds,
-            state: stStr,
-            status: stStr,
-            meets: meets,
-            meetsCriterion: meets,
-            threatLevel: threatLevel,
-            coveragePct: newCov,
-            validDataPct: b.validDataPct,
-            rainAtTarget: rainHere,
-            nearestRainNM: b_nr,
-            sectorsNM: b.sectorsNM,
-            closing: closing,
-            motionStatus: motionStatus,
-            movVector: movStr,
-            steeringSpd: Number.isFinite(steeringSpd) ? Math.round(steeringSpd) : null,
-            steeringSource: steeringSource,
-            stormDiameterNM: stormDiameterNM,
-            etaStr: etaStr,
-            etdStr: etdStr,
-            frameTime: frameTimeSec,
-            frameTimeISO: frameTimeSec ? new Date(frameTimeSec*1000).toISOString() : null,
-            ageMin: ageMin,
-            stale: isStale,
-            targetRevision: _rev,
-            intensityText: b.intensityText,
-            why: 'Threat: ' + threatLevel + ' | Dist: ' + b_nr + ' NM | Motion: ' + motionStatus
-          };
-        });
-      });
+      var etaStr = null, etdStr = null;
+      if(Number.isFinite(steeringSpd) && steeringSpd >= 2 &&
+         stormDiameterNM !== null){
+        if(b_nr !== null && b_nr > 5 && closing === true){
+          var etaMins = Math.round(((b_nr - 5) / steeringSpd) * 60);
+          var durationMins = Math.round((stormDiameterNM / steeringSpd) * 60);
+          var dETA = new Date(Date.now() + etaMins * 60000);
+          var dETD = new Date(dETA.getTime() + durationMins * 60000);
+          etaStr = String(dETA.getHours()).padStart(2, '0') + ':' +
+            String(dETA.getMinutes()).padStart(2, '0');
+          etdStr = String(dETD.getHours()).padStart(2, '0') + ':' +
+            String(dETD.getMinutes()).padStart(2, '0');
+        } else if(b_nr !== null && b_nr <= 5){
+          var passMins = Math.round((stormDiameterNM / steeringSpd) * 60);
+          var dETDNow = new Date(Date.now() + passMins * 60000);
+          etdStr = String(dETDNow.getHours()).padStart(2, '0') + ':' +
+            String(dETDNow.getMinutes()).padStart(2, '0');
+        }
+      }
+
+      var threatLevel = 'GREEN';
+      if(b_nr !== null && !isStale) {
+          if (b_nr <= 5) threatLevel = 'RED';
+          else if (b_nr <= 10 && closing === true) threatLevel = 'RED';
+          else if (b_nr <= 10) threatLevel = 'AMBER';
+          else if (b_nr <= 20) threatLevel = 'AMBER';
+      }
+      var meets = (threatLevel === 'RED' || threatLevel === 'AMBER');
+      var stStr = meets ? 'PASS' : 'FAIL';
+      var ds = isStale ? 'STALE' : b.dataStatus;
+      return {
+        dataStatus: ds,
+        state: stStr,
+        status: stStr,
+        meets: meets,
+        meetsCriterion: meets,
+        threatLevel: threatLevel,
+        coveragePct: newCov,
+        validDataPct: b.validDataPct,
+        rainAtTarget: rainHere,
+        nearestRainNM: b_nr,
+        sectorsNM: b.sectorsNM,
+        closing: closing,
+        motionStatus: motionStatus,
+        movVector: movStr,
+        steeringSpd: Number.isFinite(steeringSpd) ? Math.round(steeringSpd) : null,
+        steeringSource: steeringSource,
+        motionMethod: motionMethod,
+        radarMotion: radarMotion,
+        stormDiameterNM: stormDiameterNM,
+        etaStr: etaStr,
+        etdStr: etdStr,
+        frameTime: frameTimeSec,
+        frameTimeISO: frameTimeSec ? new Date(frameTimeSec*1000).toISOString() : null,
+        ageMin: ageMin,
+        stale: isStale,
+        targetRevision: _rev,
+        intensityLevel: b.intensityLevel,
+        intensityText: b.intensityText,
+        why: 'Threat: ' + threatLevel + ' | Dist: ' + b_nr + ' NM | Motion: ' + motionStatus + ' [' + motionMethod + ']'
+      };
     });
   }).catch(function(e){
-    return { dataStatus:'UNKNOWN', state:'UNKNOWN', status:'UNKNOWN', meets:null, meetsCriterion:null,
-      coveragePct:null, validDataPct:0, rainAtTarget:null, nearestRainNM:null, sectorsNM:{}, threatLevel:'GREEN',
-      prev:null, next:null, closing:null, holding:null,
-      motionStatus:'NETWORK_ERROR', frameTime:null, targetRevision:_rev,
-      why: 'เรดาร์ออนไลน์ล้มเหลว: '+(e&&e.message?e.message:String(e)) };
+    var errMsg = (e && e.message) ? e.message : String(e);
+    return radarBackupNowcast_(lat, lon, _rev, errMsg);
   });
 }
 
-/* ---------- ตัดสินระดับการเตือน (NORMALIZE UNKNOWN) ---------- */
-function decide(h, p4, p5){
+/* ===== P5 BACKUP NOWCAST: ทำงานอัตโนมัติเฉพาะเมื่อ RainViewer ล่ม ===== */
+function radarBackupNowcast_(lat, lon, rev, errReason){
+  var curStn = (window.__ATC_TARGET__ && window.__ATC_TARGET__.get) ? window.__ATC_TARGET__.get() : null;
+  var isStationTarget = !!(curStn && (curStn.source === 'station' || curStn.source === 'default'));
+  var rawMetar = (isStationTarget && typeof currentParsedData !== 'undefined' && currentParsedData && currentParsedData.raw)
+    ? String(currentParsedData.raw) : '';
+
+  var metarSevere = /\b(?:TSRA|\+TSRA|\+RA|\+SHRA|TS|CB)\b/.test(rawMetar);
+  var metarRain   = /\b(?:VCTS|SHRA|RA|-RA|VCSH|DZ)\b/.test(rawMetar);
+
+  var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
+    '&current=precipitation,weather_code,wind_gusts_10m&timezone=Asia/Bangkok';
+
+  return fetch(url).then(function(r){
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function(j){
+    var cur = (j && j.current) ? j.current : {};
+    var precip = Number.isFinite(cur.precipitation) ? cur.precipitation : 0;
+    var wmo = Number.isFinite(cur.weather_code) ? cur.weather_code : 0;
+    var isWmoStorm = (wmo === 95 || wmo === 96 || wmo === 99);
+    var isWmoRain  = (wmo >= 51 && wmo <= 82);
+
+    var threatLevel = 'GREEN';
+    var intenText = 'ไม่พบกลุ่มฝน';
+    var intenLevel = 0;
+    if (metarSevere || isWmoStorm || precip >= 2.5) {
+      threatLevel = 'RED'; intenText = 'หนัก (ระบบสำรอง)'; intenLevel = 3;
+    } else if (metarRain || isWmoRain || precip >= 0.5) {
+      threatLevel = 'AMBER'; intenText = 'เล็กน้อย-ปานกลาง (ระบบสำรอง)'; intenLevel = 2;
+    }
+
+    var meets = (threatLevel === 'RED' || threatLevel === 'AMBER');
+    var stStr = meets ? 'PASS' : 'FAIL';
+    return {
+      dataStatus: 'PARTIAL',
+      state: stStr,
+      status: stStr,
+      meets: meets,
+      meetsCriterion: meets,
+      threatLevel: threatLevel,
+      coveragePct: meets ? 15 : 0,
+      validDataPct: 100,
+      rainAtTarget: meets,
+      nearestRainNM: meets ? 2.0 : null,
+      sectorsNM: {},
+      closing: meets ? true : null,
+      motionStatus: meets ? 'ตรวจพบฝนจากระบบสำรอง (METAR/Nowcast)' : 'ไม่พบกลุ่มฝน (ระบบสำรอง)',
+      movVector: 'STNR',
+      steeringSpd: null,
+      steeringSource: 'ระบบสำรอง METAR/Nowcast (RainViewer ขัดข้อง)',
+      motionMethod: 'BACKUP_NOWCAST',
+      radarMotion: null,
+      stormDiameterNM: null,
+      etaStr: null,
+      etdStr: null,
+      frameTime: Math.floor(Date.now() / 1000),
+      frameTimeISO: new Date().toISOString(),
+      ageMin: 0,
+      stale: false,
+      targetRevision: rev,
+      intensityLevel: intenLevel,
+      intensityText: intenText,
+      why: 'Backup Active (RV err: ' + errReason + ') | Precip:' + precip + 'mm WMO:' + wmo
+    };
+  }).catch(function(){
+    return { dataStatus:'UNKNOWN', state:'UNKNOWN', status:'UNKNOWN', meets:null, meetsCriterion:null,
+      coveragePct:null, validDataPct:0, rainAtTarget:null, nearestRainNM:null, sectorsNM:{}, threatLevel:'GREEN',
+      prev:null, next:null, closing:null, holding:null,
+      motionStatus:'NETWORK_ERROR', frameTime:null, targetRevision:rev,
+      why: 'เรดาร์ออนไลน์ล้มเหลว: ' + errReason };
+  });
+}
+
+/* ---------- ขอบเขตห้วงเวลาแจ้งเตือน (ค่าเริ่มต้น 06:00 - 18:00 น.) ---------- */
+function getAlertWindowCfg_(){
+  var def = { start: '06:00', end: '18:00', mode24h: false };
+  try {
+    var raw = localStorage.getItem('atc_alert_window');
+    if(!raw) return def;
+    var p = JSON.parse(raw);
+    if(!p || typeof p !== 'object') return def;
+    return {
+      start: /^\d{2}:\d{2}$/.test(p.start) ? p.start : def.start,
+      end: /^\d{2}:\d{2}$/.test(p.end) ? p.end : def.end,
+      mode24h: p.mode24h === true
+    };
+  } catch(e){ return def; }
+}
+window.ATC_GET_ALERT_WINDOW = getAlertWindowCfg_;
+
+function hhmmToMin_(str, fallbackMin){
+  if(!str || !/^\d{2}:\d{2}$/.test(str)) return fallbackMin;
+  var p = str.split(':');
+  return parseInt(p[0], 10) * 60 + parseInt(p[1], 10);
+}
+function isInAlertWindow_(dateObj){
+  var w = getAlertWindowCfg_();
+  if(w.mode24h) return true;
+  if(!dateObj || isNaN(dateObj.getTime())) return true;
+  var curMin = dateObj.getHours() * 60 + dateObj.getMinutes();
+  var sMin = hhmmToMin_(w.start, 360);  // 06:00
+  var eMin = hhmmToMin_(w.end, 1080);   // 18:00
+  if(sMin === eMin) return true;
+  if(sMin < eMin) return curMin >= sMin && curMin < eMin;
+  return curMin >= sMin || curMin < eMin; // รองรับกะกลางคืนข้ามวัน
+}
+
+/* ---------- สแกน METAR จริง 19 สถานี ทอ. รอบสนาม (Upwind RTAF Network) ---------- */
+function scanUpwindRtafMetars_(lat, lon, targetStationCode){
+  var out = { alerts: [], hasUpwindSevere: false, hasUpwindRain: false, checked: 0 };
+  if(!Number.isFinite(lat) || !Number.isFinite(lon)) return out;
+  if(typeof cachedDatabaseText !== 'string' || cachedDatabaseText.length < 20) return out;
+  if(typeof UW_COORDS === 'undefined' || typeof extractRtafOnlyWxData_ !== 'function') return out;
+
+  var stnList = ['VTDB','VTDS','VTDT','VTED','VTEN','VTEU','VTEZ','VTMD','VTMG','VTMH','VTMI','VTMK','VTML','VTMM','VTMP','VTMU','VTMW','VTNC','VTNP'];
+  // หาทิศลมต้นลม (From Direction) และความเร็วจากลม 5,000-10,000 FT
+  var windFromDir = null, windSpdKt = null;
+  if(typeof uwState !== 'undefined' && Array.isArray(uwState.rows)){
+    var w5 = uwState.rows.find(function(r){ return r.ft === 5000; }) || uwState.rows.find(function(r){ return r.ft === 7000; });
+    if(w5 && Number.isFinite(w5.dir) && Number.isFinite(w5.spd)){
+      windFromDir = w5.dir; windSpdKt = w5.spd;
+    }
+  }
+  var secDirs = ['N','NE','E','SE','S','SW','W','NW'];
+
+  for(var i = 0; i < stnList.length; i++){
+    var code = stnList[i];
+    if(targetStationCode && code === targetStationCode) continue;
+    var co = UW_COORDS[code];
+    if(!co) continue;
+
+    // คำนวณระยะทาง (NM) และแบริ่งจากเป้าหมายไปยังสถานีรอบข้าง
+    var dLat = (co.lat - lat) * Math.PI / 180;
+    var dLon = (co.lon - lon) * Math.PI / 180;
+    var lat1 = lat * Math.PI / 180, lat2 = co.lat * Math.PI / 180;
+    var aH = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLon/2)*Math.sin(dLon/2);
+    var distNM = 3440.065 * 2 * Math.atan2(Math.sqrt(aH), Math.sqrt(1 - aH));
+    if(distNM < 3 || distNM > 70) continue;
+
+    var raw = extractRtafOnlyWxData_(cachedDatabaseText, code, 'METAR');
+    if(!raw) continue;
+    out.checked++;
+
+    var severeMatch = raw.match(/\b(\+?TSRA|\+?TS|\+RA|\+SHRA|SQ|LTG(?:ICCC|IC|CG)?)\b|(?:\b(?:FEW|SCT|BKN|OVC)\d{3}CB\b)/g);
+    var rainMatch = raw.match(/\b(VCTS|SHRA|-?RA|VCSH|DZ)\b|(?:\b(?:FEW|SCT|BKN|OVC)\d{3}TCU\b)/g);
+    if(!severeMatch && !rainMatch) continue;
+
+    var yB = Math.sin(dLon) * Math.cos(lat2);
+    var xB = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+    var bearingDeg = (Math.atan2(yB, xB) * 180 / Math.PI + 360) % 360;
+    var sector = secDirs[Math.round(bearingDeg / 45) % 8];
+
+    var isUpwind = false;
+    if(windFromDir !== null && windSpdKt !== null && windSpdKt >= 3){
+      var diff = Math.abs(bearingDeg - windFromDir);
+      if(diff > 180) diff = 360 - diff;
+      if(diff <= 60) isUpwind = true;
+    }
+
+    var sev = severeMatch ? 'SEVERE' : 'RAIN';
+    var hzList = severeMatch || rainMatch;
+    var hazardStr = hzList.slice(0, 2).join(' ');
+    var etaMin = (isUpwind && windSpdKt >= 5) ? Math.round((distNM / windSpdKt) * 60) : null;
+
+    if(isUpwind && sev === 'SEVERE' && distNM <= 50) out.hasUpwindSevere = true;
+    if(isUpwind && distNM <= 45) out.hasUpwindRain = true;
+
+    out.alerts.push({
+      code: code, distNM: +distNM.toFixed(0), bearingDeg: Math.round(bearingDeg),
+      sector: sector, isUpwind: isUpwind, severity: sev, hazard: hazardStr, etaMin: etaMin
+    });
+  }
+
+  // เรียงสถานีต้นลมและพายุรุนแรงขึ้นก่อน
+  out.alerts.sort(function(x, y){
+    var sx = (x.isUpwind ? 100 : 0) + (x.severity === 'SEVERE' ? 50 : 0) - x.distNM;
+    var sy = (y.isUpwind ? 100 : 0) + (y.severity === 'SEVERE' ? 50 : 0) - y.distNM;
+    return sy - sx;
+  });
+  return out;
+}
+window.ATC_SCAN_UPWIND = scanUpwindRtafMetars_;
+
+/* ---------- ตัดสินระดับการเตือน (NORMALIZE UNKNOWN + UPWIND METAR + ANVIL PROXY) ---------- */
+function decide(h, p4, p5, upwind){
   var p1 = normP(h.p1), p2 = normP(h.p2), p3 = normP(h.p3);
   var p4n = normP(p4);
   var pillars = [p1,p2,p3,p4n];
   var n = pillars.filter(function(v){ return v===true; }).length;
   var r5Threat = (p5 && !p5.stale) ? p5.threatLevel : 'UNKNOWN';
   var r5 = (r5Threat === 'RED' || r5Threat === 'AMBER');
+  var anvilActive = !!(h && h.cclHigh >= 75 && h.cape >= 1200 && !(h.p3Breakdown && h.p3Breakdown.strongCap) && (h.rain >= 0.5 || h.maxPop >= 40));
+  var hasUpwindSevere = !!(upwind && upwind.hasUpwindSevere);
+  var nearUpwindSevere = !!(hasUpwindSevere && upwind.alerts[0] && upwind.alerts[0].distNM <= 25);
+
   var lead = h.lead, lvl='GREEN';
   var passList=[];
   if(p1===true) passList.push('P1'); if(p2===true) passList.push('P2');
   if(p3===true) passList.push('P3'); if(p4n===true) passList.push('P4');
   if(r5) passList.push('P5');
-  // เรดาร์ (P5) คือข้อมูลปัจจุบัน (LIVE) ต้องมีผลทันทีโดยไม่ขึ้นกับ lead ของโมเดล
-  if (r5Threat === 'RED') {
+  if(hasUpwindSevere) passList.push('UPWIND_METAR');
+  if(anvilActive) passList.push('ANVIL');
+
+  if (r5Threat === 'RED' || (nearUpwindSevere && (r5 || n >= 1))) {
       lvl = 'RED';
-  } else if (r5Threat === 'AMBER') {
-      lvl = 'AMBER';
-  } else if (n >= 2) {
+  } else if (r5Threat === 'AMBER' || hasUpwindSevere || n >= 2 || (n === 1 && anvilActive && p3 === true)) {
       lvl = 'AMBER';
   }
-  var reason = 'lead='+lead.toFixed(1)+'h | P1-P4 pass='+n+' | P5_Threat='+r5Threat;
+  var reason = 'lead='+lead.toFixed(1)+'h | P1-P4 pass='+n+' | P5='+r5Threat+' | Upwind='+(hasUpwindSevere?'YES':'NO')+' | Anvil='+(anvilActive?'YES':'NO');
   return { lvl:lvl, n:n, r5:r5, passList:passList, reason:reason, lead:lead };
 }
 
@@ -6204,62 +7059,79 @@ function paint(res){
     b.style.setProperty('background',
       'linear-gradient(90deg,#8b0000 0%,#ff3333 50%,#f0a81e 100%)', 'important');
   }
-  if(res.lvl==='GREEN'&&!CFG.SHOW_GREEN){
+  var alertWin = getAlertWindowCfg_();
+  var nowInWin = isInAlertWindow_(new Date());
+  var bannerLimit = CFG.BANNER_HORIZON || 12;
+
+  // รวบรวมห้วงเวลาเตือนจากโมเดลเฉพาะที่อยู่ในขอบเขต alertWindow (รวมห้วงที่ห่างกัน <= 1 ชม.)
+  var modelRanges = [], rangeStart = null, rangeEnd = null, prevTs = null;
+  (res.rows || []).forEach(function(row){
+    if(Number.isFinite(row.lead) && row.lead > bannerLimit) return;
+    var rowTime = new Date(row.t);
+    var ts = rowTime.getTime();
+    if(!Number.isFinite(ts) || !isInAlertWindow_(rowTime)) return;
+    var isAlertHr = (row.p1 === true ? 1 : 0) + (row.p2 === true ? 1 : 0) + (row.p3 === true ? 1 : 0) >= 2;
+    if(isAlertHr){
+      var hrStr = String(row.t).substring(11,16);
+      var endDt = new Date(ts + 3600000);
+      var endStr = String(endDt.getHours()).padStart(2,'0') + ':' + String(endDt.getMinutes()).padStart(2,'0');
+      if(rangeStart === null || (ts - prevTs) > 7200000){
+        if(rangeStart !== null) modelRanges.push('ตั้งแต่ ' + rangeStart + ' ถึง ' + rangeEnd + ' น.');
+        rangeStart = hrStr;
+      }
+      rangeEnd = endStr;
+      prevTs = ts;
+    }
+  });
+  if(rangeStart !== null) modelRanges.push('ตั้งแต่ ' + rangeStart + ' ถึง ' + rangeEnd + ' น.');
+
+  // ห้วงเวลาเรดาร์สด (เฉพาะเมื่อเวลาปัจจุบันอยู่ในขอบเขตห้วงเวลาแจ้งเตือน)
+  var radarRangeStr = '';
+  if(nowInWin && res.radar && !res.radar.stale && (res.radar.threatLevel === 'RED' || res.radar.threatLevel === 'AMBER')){
+    var rBase = res.radar.frameTime ? new Date(res.radar.frameTime * 1000) : new Date();
+    var rNowStr = String(rBase.getHours()).padStart(2,'0') + ':' + String(rBase.getMinutes()).padStart(2,'0');
+    var rEstEnd = new Date(rBase.getTime() + 45 * 60000);
+    var rEstEndStr = '~' + String(rEstEnd.getHours()).padStart(2,'0') + ':' + String(rEstEnd.getMinutes()).padStart(2,'0');
+    var rStart = (res.radar.nearestRainNM > 5 && res.radar.closing === true && res.radar.etaStr) ? res.radar.etaStr : rNowStr;
+    var rEnd = res.radar.etdStr || rEstEndStr;
+    radarRangeStr = '📡 ตั้งแต่ ' + rStart + ' ถึง ' + rEnd + ' น.';
+  }
+
+  var hasUpwindActive = !!(nowInWin && res.upwind && res.upwind.hasUpwindSevere && res.upwind.alerts && res.upwind.alerts[0]);
+  var hasAnyWindowAlert = Boolean(radarRangeStr || modelRanges.length > 0 || hasUpwindActive);
+
+  if((res.lvl==='GREEN' || !hasAnyWindowAlert) && !CFG.SHOW_GREEN){
     b.classList.add('hide');
     b.setAttribute('data-atc-eng',res.id);
   } else {
-    var lv=res.lvl;
-    var ranges=[], rangeStart=null, rangeEnd=null, previousEventTime=null;
-    var isLiveOnly = res.r5 && res.n < 2;
-    if(isLiveOnly) {
-      ranges.push('ขณะนี้ (LIVE)');
-    } else {
-      (res.rows||[]).forEach(function(row){
-        var rowTime = new Date(row.t);
-        var timestamp = rowTime.getTime();
-        var isAlertHr = (row.p1 === true ? 1 : 0) +
-          (row.p2 === true ? 1 : 0) + (row.p3 === true ? 1 : 0) >= 2;
-        if(!Number.isFinite(timestamp)) return;
-        if(isAlertHr){
-          var hrStr = String(row.t).substring(11,16);
-          var endDt = new Date(timestamp + 3600000);
-          var endStr = String(endDt.getHours()).padStart(2,'0') + ':' +
-            String(endDt.getMinutes()).padStart(2,'0');
-          if(rangeStart===null || timestamp-previousEventTime!==3600000){
-            if(rangeStart!==null) ranges.push(rangeStart+'-'+rangeEnd);
-            rangeStart = hrStr;
-          }
-          rangeEnd = endStr;
-          previousEventTime = timestamp;
-        } else if(rangeStart!==null){
-          ranges.push(rangeStart+'-'+rangeEnd);
-          rangeStart=null;
-          rangeEnd=null;
-          previousEventTime=null;
-        }
-      });
-      if(rangeStart!==null) ranges.push(rangeStart+'-'+rangeEnd);
-    }
-    var rangeStr = ranges.length ? ranges.join(', ') : 'ขณะนี้ (LIVE)';
+    var lv = res.lvl;
+    var timeParts = [];
+    if(radarRangeStr) timeParts.push(radarRangeStr);
+    if(modelRanges.length) timeParts.push(modelRanges.join(', '));
+    var rangeStr = timeParts.length ? timeParts.join(' | ') : ('ห้วง ' + alertWin.start + '-' + alertWin.end + ' น.');
+
     var severity = 'ปกติ';
     if(lv==='RED') severity = res.hour && res.hour.cape >= 1000 ? 'พายุฝนฟ้าคะนอง' : 'ฝนตกหนัก';
     else if(lv==='AMBER') severity = res.hour && res.hour.rain >= 1.0 ? 'ฝนปานกลาง' : 'ฝนเบา/เมฆฝนใกล้เคียง';
     var gustThreshold = window.ATC_DYN_CFG && Number.isFinite(window.ATC_DYN_CFG.p3_gust)
       ? window.ATC_DYN_CFG.p3_gust : 25;
-    var hasSevereGust = res.rows && res.rows.some(function(r) { return r.gust >= gustThreshold && (r.p2 || r.p3); });
-    if (hasSevereGust && lv !== 'GREEN') {
-        severity += '+ลมแรง';
+    var hasSevereGust = res.rows && res.rows.some(function(r) {
+      return r.lead <= bannerLimit && isInAlertWindow_(new Date(r.t)) && r.gust >= gustThreshold && (r.p2 || r.p3);
+    });
+    if (hasSevereGust && lv !== 'GREEN') severity += '+ลมแรง';
+
+    var upwindTag = '';
+    if(hasUpwindActive){
+      var uw0 = res.upwind.alerts[0];
+      upwindTag = ' | ต้นลม ' + uw0.code + ' (' + uw0.distNM + 'NM): ' + uw0.hazard;
     }
+
+    var scopeTag = alertWin.mode24h ? '' : (' [เฝ้าระวัง ' + alertWin.start + '-' + alertWin.end + ']');
     var head = lv==='RED' ? '🔴 WX ALERT: แจ้งเตือน '+severity :
       (lv==='AMBER' ? '🟡 WX ADVISORY: เฝ้าระวัง '+severity : '🟢 NO SIGNIFICANT WX: '+severity);
-    var leadText='';
-    if(res.hour && res.hour.lead>=0){
-      var mins=Math.round(res.hour.lead*60);
-      leadText=' (อีก '+(mins<60?mins+' นาที':res.hour.lead.toFixed(1)+' ชม.')+')';
-    }
     b.classList.add(lv==='RED'?'atc-lv-red':(lv==='AMBER'?'atc-lv-amber':'atc-lv-green'));
     b.classList.remove('hide');
-    b.innerHTML = head + ' | ช่วง '+rangeStr+leadText;
+    b.innerHTML = head + ' | ' + rangeStr + upwindTag + scopeTag;
     b.setAttribute('data-atc-eng',res.id);
   }
   renderPillarDash(res);
@@ -6305,17 +7177,27 @@ function run(){
           console.warn('[ATC ENGINE] Target changed during scan (rev '+startRev+'->'+curRev+'). Discarding stale result.');
           rerunRequested=true; return last;
         }
-        var p4=tafPillar(), best=null, i, sc;
+        var p4 = tafPillar(), upwind = scanUpwindRtafMetars_(T.lat, T.lon, T.stationCode);
+        var best = null, bestInWin = null, i, sc;
+        var bannerLimit = CFG.BANNER_HORIZON || 12;
         for(i=0;i<rows.length;i++){
           sc=(rows[i].p1?4:0)+(rows[i].p2?2:0)+(rows[i].p3?1:0);
           rows[i]._sc=sc;
-          if(!best || sc > best._sc || (sc === best._sc && ((rows[i].rain || 0) > (best.rain || 0) || (rows[i].cape || 0) > (best.cape || 0)))) {
-            best=rows[i];
+          if(rows[i].lead <= bannerLimit) {
+            if(!best || sc > best._sc || (sc === best._sc && ((rows[i].rain || 0) > (best.rain || 0) || (rows[i].cape || 0) > (best.cape || 0)))) {
+              best=rows[i];
+            }
+            if(isInAlertWindow_(new Date(rows[i].t))) {
+              if(!bestInWin || sc > bestInWin._sc || (sc === bestInWin._sc && ((rows[i].rain || 0) > (bestInWin.rain || 0) || (rows[i].cape || 0) > (bestInWin.cape || 0)))) {
+                bestInWin=rows[i];
+              }
+            }
           }
         }
-        var dec = best?decide(best,p4,p5):{lvl:'GREEN',n:0,r5:false,passList:[],unkList:['P1','P2','P3','P4','P5'],reason:'ไม่มีข้อมูลโมเดลในช่วง'};
-        var res = { id:Date.now(), lvl:dec.lvl, n:dec.n, hour:best, taf:p4,
-                    radar:p5, rows:rows, loc:T.name, target:T,
+        var activeBest = bestInWin || best;
+        var dec = activeBest ? decide(activeBest, p4, p5, upwind) : {lvl:'GREEN',n:0,r5:false,passList:[],unkList:['P1','P2','P3','P4','P5'],reason:'ไม่มีข้อมูลโมเดลในช่วง'};
+        var res = { id:Date.now(), lvl:dec.lvl, n:dec.n, hour:activeBest, taf:p4,
+                    radar:p5, upwind:upwind, rows:rows, loc:T.name, target:T,
                     decideReason: dec.reason,
                     at:new Date().toISOString() };
         last=res; window.ATC_ALERT_ENGINE.last=res;
@@ -6355,8 +7237,9 @@ window.ATC_ALERT_ENGINE = {
       try { if(console.table) console.table({ dataStatus:r.dataStatus, state:r.state, meets:String(r.meetsCriterion),
         threatLevel:r.threatLevel, coveragePct:r.coveragePct, validDataPct:r.validDataPct,
         rainAtTarget:r.rainAtTarget, nearestRainNM:r.nearestRainNM,
-        sectorsNM:r.sectorsNM, motionStatus:r.motionStatus, closing:r.closing,
-        frameTimeISO:r.frameTimeISO, ageMin:r.ageMin }); } catch(e){}
+        motionMethod:r.motionMethod, movVector:r.movVector, steeringSpd:r.steeringSpd,
+        steeringSource:r.steeringSource, motionStatus:r.motionStatus, closing:r.closing,
+        etaStr:r.etaStr, etdStr:r.etdStr, frameTimeISO:r.frameTimeISO, ageMin:r.ageMin }); } catch(e){}
       return r;
     });
   },
@@ -6504,12 +7387,26 @@ else document.addEventListener('DOMContentLoaded',function(){ setTimeout(boot,80
                     </div>
                 </div>
             </div>
-            <div style="margin-bottom:10px; background:rgba(0,0,0,0.3); padding:10px; border-left:3px solid #ff5555;">
+            <div style="margin-bottom:15px; background:rgba(0,0,0,0.3); padding:10px; border-left:3px solid #ff5555;">
                 <h4 style="color:#ff5555; margin:0 0 5px;">P5: RADAR THREAT</h4>
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <span>ระยะแจ้งเตือนพายุเข้า (NM):</span>
                     <input type="number" id="cfg-p5-nm" style="background:#152233; color:#fff; border:1px solid #2a3f5f; padding:4px; width:60px; text-align:center;" disabled title="รอการอัปเดตในอนาคต">
                 </div>
+            </div>
+            <div style="margin-bottom:10px; background:rgba(0,0,0,0.3); padding:10px; border-left:3px solid #38bdf8;">
+                <h4 style="color:#38bdf8; margin:0 0 6px;">🕒 ALERT WINDOW (ขอบเขตเวลาแจ้งเตือน)</h4>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px;">
+                    <span>ตั้งแต่เวลา (น.):</span>
+                    <input type="text" id="cfg-alert-start" maxlength="5" placeholder="06:00" style="background:#152233; color:#fff; border:1px solid #2a3f5f; padding:4px; width:72px; text-align:center; font-family:'Consolas',monospace;">
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px;">
+                    <span>ถึงเวลา (น.):</span>
+                    <input type="text" id="cfg-alert-end" maxlength="5" placeholder="18:00" style="background:#152233; color:#fff; border:1px solid #2a3f5f; padding:4px; width:72px; text-align:center; font-family:'Consolas',monospace;">
+                </div>
+                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:#cbd5e1;">
+                    <input type="checkbox" id="cfg-alert-24h"> แจ้งเตือนตลอด 24 ชม. (สำหรับภารกิจบินกลางคืน)
+                </label>
             </div>
         </div>
         <div style="display:flex; justify-content:space-between; margin-top:15px; padding-top:15px; border-top:1px solid #2a3f5f;">
@@ -6522,7 +7419,7 @@ else document.addEventListener('DOMContentLoaded',function(){ setTimeout(boot,80
     </div>
 </div>
 <script>
-/* --- SMART ADVISOR: PHASE 1 (SETTINGS & GROUND-TRUTH LOGGER) --- */
+/* --- SMART ADVISOR: PHASE 2 (CENTRALIZED VIA GAS + LOCAL FALLBACK) --- */
 (function () {
     'use strict';
 
@@ -6536,6 +7433,7 @@ else document.addEventListener('DOMContentLoaded',function(){ setTimeout(boot,80
         p5_nm: 5
     };
     const configStorageKey = 'atc_dyn_cfg';
+    const logStorageKey = 'atc_ground_truth_log';
     const configInputs = {
         p1_pop: 'cfg-p1-pop',
         p1_rain: 'cfg-p1-rain',
@@ -6546,30 +7444,75 @@ else document.addEventListener('DOMContentLoaded',function(){ setTimeout(boot,80
         p5_nm: 'cfg-p5-nm'
     };
 
-    function readConfig() {
+    let centralLogsCache = null;
+
+    function sanitizeConfig(raw) {
         const config = Object.assign({}, defaults);
-        try {
-            const stored = localStorage.getItem(configStorageKey);
-            if (stored === null) return config;
-            const parsed = JSON.parse(stored);
-            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-                console.warn('Invalid AI settings format; using defaults.');
-                return config;
-            }
-            Object.keys(configInputs).forEach(function (key) {
-                const value = parsed[key];
-                const valid = Number.isFinite(value) && value >= 0 &&
-                    (key !== 'p1_pop' || value <= 100);
-                if (valid) config[key] = value;
-                else if (value !== undefined) console.warn('Invalid AI setting; using default:', key);
-            });
-        } catch (error) {
-            console.error('Unable to load AI settings:', error);
-        }
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return config;
+        Object.keys(configInputs).forEach(function (key) {
+            const value = Number(raw[key]);
+            const valid = Number.isFinite(value) && value >= 0 &&
+                (key !== 'p1_pop' || value <= 100);
+            if (valid) config[key] = value;
+        });
         return config;
     }
 
+    function readConfig() {
+        try {
+            const stored = localStorage.getItem(configStorageKey);
+            if (stored === null) return Object.assign({}, defaults);
+            return sanitizeConfig(JSON.parse(stored));
+        } catch (error) {
+            console.error('Unable to load AI settings:', error);
+            return Object.assign({}, defaults);
+        }
+    }
+
+    function hasGasUrl() {
+        return typeof GAS_MISSION_API_URL === 'string' &&
+            GAS_MISSION_API_URL.startsWith('http') &&
+            !GAS_MISSION_API_URL.includes('YOUR_SCRIPT_ID');
+    }
+
+    async function syncCentralAdvisorFromGas_() {
+        if (!hasGasUrl()) return { ok: false, source: 'local' };
+        try {
+            const res = await fetch(GAS_MISSION_API_URL + '?action=GET_WX_ADVISOR&t=' + Date.now());
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const json = await res.json();
+            if (!json || !json.success) return { ok: false, source: 'local' };
+
+            if (json.config && typeof json.config === 'object') {
+                window.ATC_DYN_CFG = sanitizeConfig(json.config);
+                try { localStorage.setItem(configStorageKey, JSON.stringify(window.ATC_DYN_CFG)); } catch (e) {}
+            }
+            if (Array.isArray(json.logs)) {
+                centralLogsCache = json.logs;
+                try { localStorage.setItem(logStorageKey, JSON.stringify(json.logs)); } catch (e) {}
+            }
+            return { ok: true, source: 'central' };
+        } catch (err) {
+            console.warn('Central Advisor Sync Warning:', err);
+            return { ok: false, source: 'local' };
+        }
+    }
+
+    function postToGasNoPreflight_(payloadObj) {
+        if (!hasGasUrl()) return Promise.resolve(false);
+        return fetch(GAS_MISSION_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payloadObj)
+        }).then(function (r) { return r.ok; }).catch(function (err) {
+            console.warn('GAS Central Sync POST Warning:', err);
+            return false;
+        });
+    }
+
     window.ATC_DYN_CFG = readConfig();
+    // ดึงเกณฑ์และสถิติจากฐานข้อมูลกลางทันทีตอนเปิดหน้าเว็บ (ไม่บล็อกหน้าจอ)
+    syncCentralAdvisorFromGas_();
 
     function syncInputs() {
         Object.keys(configInputs).forEach(function (key) {
@@ -6577,6 +7520,15 @@ else document.addEventListener('DOMContentLoaded',function(){ setTimeout(boot,80
             if (!input) throw new Error('Missing settings input: ' + configInputs[key]);
             input.value = window.ATC_DYN_CFG[key];
         });
+        const aw = (typeof window.ATC_GET_ALERT_WINDOW === 'function')
+            ? window.ATC_GET_ALERT_WINDOW()
+            : { start: '06:00', end: '18:00', mode24h: false };
+        const sEl = document.getElementById('cfg-alert-start');
+        const eEl = document.getElementById('cfg-alert-end');
+        const cEl = document.getElementById('cfg-alert-24h');
+        if (sEl) sEl.value = aw.start;
+        if (eEl) eEl.value = aw.end;
+        if (cEl) cEl.checked = aw.mode24h === true;
     }
 
     window.openSettingsModal = function () {
@@ -6584,6 +7536,9 @@ else document.addEventListener('DOMContentLoaded',function(){ setTimeout(boot,80
         const modal = document.getElementById('settings-modal');
         if (!modal) throw new Error('AI settings modal is unavailable.');
         modal.classList.remove('hide');
+        syncCentralAdvisorFromGas_().then(function (res) {
+            if (res.ok) syncInputs();
+        });
     };
 
     window.closeSettingsModal = function () {
@@ -6610,10 +7565,24 @@ else document.addEventListener('DOMContentLoaded',function(){ setTimeout(boot,80
             localStorage.setItem(configStorageKey, JSON.stringify(nextConfig));
         } catch (error) {
             console.error('Unable to save AI settings:', error);
-            alert('บันทึกการตั้งค่าไม่สำเร็จ กรุณาตรวจสอบพื้นที่จัดเก็บของเบราว์เซอร์');
-            return;
+        }
+        const sEl = document.getElementById('cfg-alert-start');
+        const eEl = document.getElementById('cfg-alert-end');
+        const cEl = document.getElementById('cfg-alert-24h');
+        if (sEl && eEl) {
+            const sVal = sEl.value.trim(), eVal = eEl.value.trim();
+            if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(sVal) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(eVal)) {
+                alert('กรุณากรอกช่วงเวลาแจ้งเตือนเป็นรูปแบบ HH:MM (เช่น 06:00 ถึง 18:00)');
+                return;
+            }
+            try {
+                localStorage.setItem('atc_alert_window', JSON.stringify({
+                    start: sVal, end: eVal, mode24h: !!(cEl && cEl.checked)
+                }));
+            } catch (e) {}
         }
         window.ATC_DYN_CFG = nextConfig;
+        postToGasNoPreflight_({ action: 'SAVE_WX_CFG', config: nextConfig, reset: false });
         window.closeSettingsModal();
         if (typeof window.triggerManualAIAnalysis === 'function') window.triggerManualAIAnalysis();
     };
@@ -6621,12 +7590,12 @@ else document.addEventListener('DOMContentLoaded',function(){ setTimeout(boot,80
     window.restoreDefaultSettings = function () {
         try {
             localStorage.removeItem(configStorageKey);
+            localStorage.removeItem('atc_alert_window');
         } catch (error) {
             console.error('Unable to clear saved AI settings:', error);
-            alert('ลบการตั้งค่าที่บันทึกไว้ไม่สำเร็จ');
-            return;
         }
         window.ATC_DYN_CFG = Object.assign({}, defaults);
+        postToGasNoPreflight_({ action: 'SAVE_WX_CFG', reset: true });
         document.querySelectorAll('.adv-sugg').forEach(function (el) {
             el.classList.add('hide');
         });
@@ -6649,24 +7618,32 @@ else document.addEventListener('DOMContentLoaded',function(){ setTimeout(boot,80
         }, 200);
     };
 
-    window.runSmartAdvisor = function () {
+    window.runSmartAdvisor = async function () {
         const summary = document.getElementById('advisor-summary');
         if (!summary) throw new Error('Smart Advisor summary is unavailable.');
         summary.classList.remove('hide');
+        summary.innerHTML = '⏳ กำลังดึงประวัติการพยากรณ์จากฐานข้อมูลกลาง...';
 
-        let logs;
+        const syncRes = await syncCentralAdvisorFromGas_();
+        const isCentral = syncRes.ok;
+
+        let logs = [];
         try {
-            const stored = localStorage.getItem('atc_ground_truth_log') || '[]';
-            logs = JSON.parse(stored);
-            if (!Array.isArray(logs)) throw new Error('Ground-truth log is not an array.');
+            if (isCentral && Array.isArray(centralLogsCache)) {
+                logs = centralLogsCache;
+            } else {
+                const stored = localStorage.getItem(logStorageKey) || '[]';
+                const parsed = JSON.parse(stored);
+                if (Array.isArray(parsed)) logs = parsed;
+            }
         } catch (error) {
             console.error('Unable to read ground-truth log for Smart Advisor:', error);
-            summary.textContent = '⚠️ อ่านประวัติการพยากรณ์ไม่สำเร็จ กรุณาตรวจสอบข้อมูลในเบราว์เซอร์';
+            summary.textContent = '⚠️ อ่านประวัติการพยากรณ์ไม่สำเร็จ';
             return;
         }
 
         const now = Date.now();
-        const sixHoursAgo = now - 6 * 60 * 60 * 1000;
+        const windowMs = 24 * 60 * 60 * 1000; // ใช้หน้าต่างสูงสุด 24 ชม. (96 รอบ) จากฐานข้อมูลกลาง
         const parseLogTime = function (entry) {
             if (typeof entry.timestamp === 'string') return Date.parse(entry.timestamp);
             if (typeof entry.hour !== 'string') return NaN;
@@ -6679,15 +7656,19 @@ else document.addEventListener('DOMContentLoaded',function(){ setTimeout(boot,80
             return { entry: entry, timestamp: parseLogTime(entry) };
         }).filter(function (item) {
             return Number.isFinite(item.timestamp) &&
-                item.timestamp >= sixHoursAgo && item.timestamp <= now;
+                item.timestamp >= (now - windowMs) && item.timestamp <= now;
         }).sort(function (a, b) {
             return a.timestamp - b.timestamp;
-        }).slice(-24).map(function (item) {
+        }).slice(-96).map(function (item) {
             return item.entry;
         });
 
+        const srcBadge = isCentral
+            ? '<span style="color:#00ffcc;">☁️ ฐานข้อมูลกลาง</span>'
+            : '<span style="color:#f39c12;">💾 เครื่องนี้ (ออฟไลน์)</span>';
+
         if (recentLogs.length < 24) {
-            summary.innerHTML = `⚠️ ข้อมูลยังไม่เพียงพอต่อการวิเคราะห์ (มี ${recentLogs.length}/24 รายการ)<br><span style="color:#718096; font-size:11px;">ระบบต้องการประวัติการพยากรณ์จริงอย่างน้อย 6 ชั่วโมง (บันทึกทุก 15 นาที) เพื่อให้คำแนะนำที่แม่นยำ</span>`;
+            summary.innerHTML = `⚠️ ข้อมูลยังไม่เพียงพอต่อการวิเคราะห์ (มี ${recentLogs.length}/24 รายการ | ${srcBadge})<br><span style="color:#718096; font-size:11px;">ระบบต้องการประวัติการพยากรณ์จริงอย่างน้อย 6 ชั่วโมง (บันทึกทุก 15 นาที) เพื่อให้คำแนะนำที่แม่นยำ</span>`;
             return;
         }
 
@@ -6703,7 +7684,7 @@ else document.addEventListener('DOMContentLoaded',function(){ setTimeout(boot,80
 
         const totalEvents = hits + falseAlarms + misses;
         if (totalEvents === 0) {
-            summary.textContent = '✅ สภาพอากาศสงบ ไม่มีเหตุการณ์รุนแรงในช่วงที่ผ่านมา (ไม่มีข้อมูลให้ปรับเทียบ)';
+            summary.innerHTML = `✅ สภาพอากาศสงบ ไม่มีเหตุการณ์รุนแรงใน ${recentLogs.length} รอบล่าสุด (${srcBadge})`;
             document.querySelectorAll('.adv-sugg').forEach(function (el) {
                 el.classList.add('hide');
             });
@@ -6712,7 +7693,8 @@ else document.addEventListener('DOMContentLoaded',function(){ setTimeout(boot,80
 
         const falseAlarmRate = falseAlarms / (hits + falseAlarms || 1);
         const missRate = misses / (hits + misses || 1);
-        let message = `📊 สถิติ 6 ชม.ล่าสุด: <span style="color:#00cc66;">แม่นยำ ${hits}</span> | <span style="color:#f39c12;">เตือนลวง ${falseAlarms}</span> | <span style="color:#ff5555;">ตกสำรวจ ${misses}</span><br>`;
+        const hrsSpan = Math.round(recentLogs.length * 15 / 60);
+        let message = `📊 สถิติ ${hrsSpan} ชม.ล่าสุด (${recentLogs.length} รอบ | ${srcBadge}):<br><span style="color:#00cc66;">แม่นยำ ${hits}</span> | <span style="color:#f39c12;">เตือนลวง ${falseAlarms}</span> | <span style="color:#ff5555;">ตกสำรวจ ${misses}</span><br>`;
         let action = 'NONE';
 
         if (falseAlarmRate > 0.35) {
@@ -6762,19 +7744,14 @@ else document.addEventListener('DOMContentLoaded',function(){ setTimeout(boot,80
             ? currentParsedData : window.currentParsedData;
         if (!lastAlert || !lastAlert.target || !curMetar || typeof curMetar.raw !== 'string') return;
 
-        const logKey = 'atc_ground_truth_log';
         let logs = [];
         try {
-            const stored = localStorage.getItem(logKey);
+            const stored = localStorage.getItem(logStorageKey);
             if (stored !== null) {
                 const parsed = JSON.parse(stored);
-                if (!Array.isArray(parsed)) throw new Error('Ground-truth log is not an array.');
-                logs = parsed;
+                if (Array.isArray(parsed)) logs = parsed;
             }
-        } catch (error) {
-            console.error('Unable to load ground-truth log:', error);
-            return;
-        }
+        } catch (error) {}
 
         const now = new Date();
         const sampleTime = new Date(now);
@@ -6786,7 +7763,6 @@ else document.addEventListener('DOMContentLoaded',function(){ setTimeout(boot,80
         const mStorm = /TS|CB|TCU/.test(curMetar.raw);
         const radarThreat = lastAlert.radar ? lastAlert.radar.threatLevel : 'UNKNOWN';
 
-        // ดึงเฉพาะผลการพยากรณ์ของชั่วโมงปัจจุบัน (Nowcast window: -0.6 ถึง +1.0 ชม.) เพื่อป้องกัน Time-lag False Alarm
         let currentHourRow = null;
         if (Array.isArray(lastAlert.rows)) {
             currentHourRow = lastAlert.rows.find(function(r) { return r.lead >= -0.6 && r.lead <= 1.0; });
@@ -6801,24 +7777,28 @@ else document.addEventListener('DOMContentLoaded',function(){ setTimeout(boot,80
             effectiveForecastLvl = 'AMBER';
         }
 
-        logs.push({
+        const newEntry = {
             hour: sampleKey,
             sampleKey: sampleKey,
             timestamp: now.toISOString(),
-            station: lastAlert.target.stationCode || 'UNK',
+            station: lastAlert.target.stationCode || (document.getElementById('station-select') ? document.getElementById('station-select').value : 'UNK'),
             forecastLvl: effectiveForecastLvl,
             actualRain: mRain,
             actualStorm: mStorm,
             actualRadar: radarThreat,
-            metarRaw: curMetar.raw,
-            configUsed: Object.assign({}, window.ATC_DYN_CFG)
-        });
-        if (logs.length > 200) logs = logs.slice(-200);
+            metarRaw: curMetar.raw.slice(0, 100)
+        };
+
+        logs.push(newEntry);
+        if (logs.length > 96) logs = logs.slice(-96);
         try {
-            localStorage.setItem(logKey, JSON.stringify(logs));
+            localStorage.setItem(logStorageKey, JSON.stringify(logs));
         } catch (error) {
             console.error('Unable to save ground-truth log:', error);
         }
+
+        // ส่งขึ้นส่วนกลาง (GAS) เพื่อให้ PC อื่นและ LINE OA มือถือเห็นสถิติชุดเดียวกัน
+        postToGasNoPreflight_({ action: 'LOG_WX_VERIFY', entry: newEntry });
     }, loggerInterval);
 })();
 </script>
