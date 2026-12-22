@@ -92,14 +92,15 @@ jobs:
               return null;
             };
 
-            // สร้างภาพเรดาร์สำรองจาก RainViewer + แผนที่ดาวเทียม + วงแหวนระยะรอบ VTMM
+            // สร้างภาพเรดาร์สำรองจาก RainViewer ซูมระดับ 9 ให้เห็นวง 50 NM พอดีกรอบ (10 / 20 / 50 NM)
             const buildRainViewerBackupPng = async (page) => {
               const res = await page.evaluate(async () => {
                 const LAT = 15.0358, LON = 100.9125; // VTMM (Muangkom / Chandy Range)
                 const W = 1480, H = 1360;            // กรอบกลาง 50%x50% (740x680) พอดีช่องเรดาร์ในการ์ด METAR
                 const cx = W / 2, cy = H / 2;
-                const zBase = 8;
+                const zBase = 9;
                 const zRv = 7;
+                const rvScale = Math.pow(2, zBase - zRv); // 4x
 
                 const toWorldPx = (lat, lon, z) => {
                   const s = 256 * Math.pow(2, z);
@@ -133,18 +134,18 @@ jobs:
                 ctx.fillStyle = '#0b131e';
                 ctx.fillRect(0, 0, W, H);
 
-                // 1) วาดแผนที่ดาวเทียม + ชื่อจังหวัด (Esri z=8)
-                const c8 = toWorldPx(LAT, LON, zBase);
-                const ox8 = c8.x - cx, oy8 = c8.y - cy;
-                const tx0 = Math.floor(ox8 / 256), tx1 = Math.floor((ox8 + W) / 256);
-                const ty0 = Math.floor(oy8 / 256), ty1 = Math.floor((oy8 + H) / 256);
+                // 1) วาดแผนที่ดาวเทียม + ชื่อจังหวัด (Esri z=9 เฉพาะพื้นที่ครอบคลุมกรอบกลาง)
+                const c9 = toWorldPx(LAT, LON, zBase);
+                const ox9 = c9.x - cx, oy9 = c9.y - cy;
+                const tx0 = Math.floor((ox9 + 300) / 256), tx1 = Math.floor((ox9 + 1180) / 256);
+                const ty0 = Math.floor((oy9 + 280) / 256), ty1 = Math.floor((oy9 + 1080) / 256);
 
                 const satJobs = [];
                 const refJobs = [];
                 for (let tx = tx0; tx <= tx1; tx++) {
                   for (let ty = ty0; ty <= ty1; ty++) {
-                    const dx = Math.round(tx * 256 - ox8);
-                    const dy = Math.round(ty * 256 - oy8);
+                    const dx = Math.round(tx * 256 - ox9);
+                    const dy = Math.round(ty * 256 - oy9);
                     satJobs.push(loadImg(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zBase}/${ty}/${tx}`).then(im => ({ im, dx, dy })));
                     refJobs.push(loadImg(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/${zBase}/${ty}/${tx}`).then(im => ({ im, dx, dy })));
                   }
@@ -159,39 +160,39 @@ jobs:
                 const refTiles = await Promise.all(refJobs);
                 refTiles.forEach(t => { if (t.im) ctx.drawImage(t.im, t.dx, t.dy, 256, 256); });
 
-                // 2) วาดภาพกลุ่มฝน RainViewer (z=7 ขยาย 2 เท่าให้ตรงพิกัด z=8 เป๊ะ)
+                // 2) วาดภาพกลุ่มฝน RainViewer (z=7 ขยาย 4 เท่าให้ตรงพิกัด z=9 เป๊ะ)
                 const c7 = toWorldPx(LAT, LON, zRv);
-                const ox7 = c7.x - cx / 2, oy7 = c7.y - cy / 2;
-                const rx0 = Math.floor(ox7 / 256), rx1 = Math.floor((ox7 + W / 2) / 256);
-                const ry0 = Math.floor(oy7 / 256), ry1 = Math.floor((oy7 + H / 2) / 256);
+                const ox7 = c7.x - cx / rvScale, oy7 = c7.y - cy / rvScale;
+                const rx0 = Math.floor((ox7 + 300 / rvScale) / 256), rx1 = Math.floor((ox7 + 1180 / rvScale) / 256);
+                const ry0 = Math.floor((oy7 + 280 / rvScale) / 256), ry1 = Math.floor((oy7 + 1080 / rvScale) / 256);
+                const rvTilePx = 256 * rvScale;
 
                 const rvJobs = [];
                 for (let tx = rx0; tx <= rx1; tx++) {
                   for (let ty = ry0; ty <= ry1; ty++) {
-                    const dx = (tx * 256 - ox7) * 2;
-                    const dy = (ty * 256 - oy7) * 2;
+                    const dx = (tx * 256 - ox7) * rvScale;
+                    const dy = (ty * 256 - oy7) * rvScale;
                     rvJobs.push(loadImg(`${meta.host}${latest.path}/256/${zRv}/${tx}/${ty}/2/1_1.png`).then(im => ({ im, dx, dy })));
                   }
                 }
                 const rvTiles = await Promise.all(rvJobs);
                 ctx.save();
                 ctx.globalAlpha = 0.85;
-                rvTiles.forEach(t => { if (t.im) ctx.drawImage(t.im, t.dx, t.dy, 512, 512); });
+                rvTiles.forEach(t => { if (t.im) ctx.drawImage(t.im, t.dx, t.dy, rvTilePx, rvTilePx); });
                 ctx.restore();
 
-                // 3) วาดวงแหวนระยะรอบสนามฝึกฯ (10 / 20 / 50 / 100 NM)
-                const mpp8 = 156543.03392 * Math.cos((LAT * Math.PI) / 180) / Math.pow(2, zBase);
-                const pxPerNm = 1852 / mpp8;
+                // 3) วาดวงแหวนระยะรอบสนามฝึกฯ (10 / 20 / 50 NM เท่านั้น)
+                const mpp9 = 156543.03392 * Math.cos((LAT * Math.PI) / 180) / Math.pow(2, zBase);
+                const pxPerNm = 1852 / mpp9;
                 const rings = [
-                  { nm: 10, color: '#f39c12', dash: [], width: 2 },
-                  { nm: 20, color: '#00cc66', dash: [6, 5], width: 2.2 },
-                  { nm: 50, color: 'rgba(255, 255, 255, 0.55)', dash: [6, 6], width: 1.5 },
-                  { nm: 100, color: 'rgba(255, 255, 255, 0.4)', dash: [8, 6], width: 1.5 }
+                  { nm: 10, color: '#f39c12', dash: [], width: 2.2, inside: false },
+                  { nm: 20, color: '#00cc66', dash: [6, 5], width: 2.4, inside: false },
+                  { nm: 50, color: 'rgba(255, 255, 255, 0.75)', dash: [8, 6], width: 2, inside: true }
                 ];
 
                 ctx.textAlign = 'center';
-                ctx.textBaseline = 'bottom';
-                ctx.font = "bold 14px 'Consolas', sans-serif";
+                ctx.textBaseline = 'middle';
+                ctx.font = "bold 15px 'Consolas', sans-serif";
                 rings.forEach(rg => {
                   const r = rg.nm * pxPerNm;
                   ctx.save();
@@ -203,12 +204,11 @@ jobs:
                   ctx.stroke();
                   ctx.restore();
 
-                  if (rg.nm >= 20) {
-                    ctx.fillStyle = 'rgba(0,0,0,0.65)';
-                    ctx.fillRect(cx - 28, cy - r - 18, 56, 17);
-                    ctx.fillStyle = rg.nm === 20 ? '#00ffcc' : '#e2e8f0';
-                    ctx.fillText(`${rg.nm} NM`, cx, cy - r - 3);
-                  }
+                  const lblY = rg.inside ? (cy - r + 15) : (cy - r - 12);
+                  ctx.fillStyle = 'rgba(0,0,0,0.72)';
+                  ctx.fillRect(cx - 29, lblY - 9, 58, 18);
+                  ctx.fillStyle = rg.nm === 10 ? '#facc15' : (rg.nm === 20 ? '#00ffcc' : '#ffffff');
+                  ctx.fillText(`${rg.nm} NM`, cx, lblY);
                 });
 
                 // จุดศูนย์กลาง VTMM
@@ -228,7 +228,7 @@ jobs:
                 ctx.fillStyle = '#00ffcc';
                 ctx.fillText('VTMM', cx + 16, cy);
 
-                // 4) ป้ายระบุแหล่งภาพและเวลาเรดาร์ (วางในกรอบกลางที่มองเห็นจริง x:370..1110, y:340..1020)
+                // 4) ป้ายระบุแหล่งภาพและเวลาเรดาร์ (มุมซ้ายล่างของกรอบที่มองเห็น)
                 const bkkTime = new Intl.DateTimeFormat('en-GB', {
                   timeZone: 'Asia/Bangkok',
                   hour: '2-digit',
@@ -236,10 +236,10 @@ jobs:
                   hour12: false
                 }).format(new Date(latest.time * 1000));
 
-                const labelText = `📡 RAINVIEWER RADAR • ${bkkTime} L (BACKUP)`;
-                ctx.font = "bold 18px 'Consolas', 'IBM Plex Sans Thai', sans-serif";
+                const labelText = `📡 RAINVIEWER • ${bkkTime} L (50 NM)`;
+                ctx.font = "bold 17px 'Consolas', 'IBM Plex Sans Thai', sans-serif";
                 const textW = ctx.measureText(labelText).width;
-                const bx = 392, by = 958, bw = textW + 26, bh = 36;
+                const bx = 390, by = 964, bw = textW + 24, bh = 34;
                 ctx.fillStyle = 'rgba(11, 19, 30, 0.88)';
                 ctx.fillRect(bx, by, bw, bh);
                 ctx.strokeStyle = '#00ffcc';
@@ -248,7 +248,7 @@ jobs:
                 ctx.fillStyle = '#00ffcc';
                 ctx.textAlign = 'left';
                 ctx.textBaseline = 'middle';
-                ctx.fillText(labelText, bx + 13, by + bh / 2);
+                ctx.fillText(labelText, bx + 12, by + bh / 2);
 
                 return {
                   b64: cv.toDataURL('image/png').split(',')[1],
