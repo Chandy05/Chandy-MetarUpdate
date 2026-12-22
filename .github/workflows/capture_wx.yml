@@ -24,270 +24,17 @@ jobs:
       - name: Capture METAR & TAF Cards
         env:
           TZ: Asia/Bangkok
-          TOWERCAM_URL: ${{ secrets.TOWERCAM_URL }}
         run: |
           cat << 'EOF' > run_capture.js
           const { chromium } = require('playwright');
-          const { execFileSync } = require('child_process');
           const fs = require('fs');
 
           (async () => {
             fs.mkdirSync('wx_out', { recursive: true });
-
-            const isValidImg = (buf) =>
-              Buffer.isBuffer(buf) &&
-              buf.length > 5000 &&
-              ((buf[0] === 0xff && buf[1] === 0xd8) || (buf[0] === 0x89 && buf[1] === 0x50));
-
-            const fetchRadarViaRunner = (tmdUrl) => {
-              const noProto = tmdUrl.replace(/^https?:\/\//i, '');
-              const candidates = [];
-
-              // ช่องทางหลัก (อนาคต): ดึงภาพเรดาร์กรมอุตุฯ ที่ towerpi (IP ไทย) อัปโหลดไว้ผ่าน towercam
-              const tcUrl = (process.env.TOWERCAM_URL || '').trim();
-              if (tcUrl && tmdUrl.includes('kkw240_HQ_latest.jpg')) {
-                try {
-                  const sep = tcUrl.includes('?') ? '&' : '?';
-                  const metaRaw = execFileSync('curl', [
-                    '-sSL', '--max-time', '15',
-                    tcUrl + sep + 'action=GET_RADAR&t=' + Date.now()
-                  ], { encoding: 'utf8' });
-                  const meta = JSON.parse(metaRaw);
-                  if (meta && meta.ok && meta.url) {
-                    console.log(`📡 พบภาพเรดาร์จาก TowerPi (อัปเดต: ${meta.updated || '-'})`);
-                    candidates.push({ name: 'TowerPi -> Towercam (TH IP)', url: meta.url });
-                  }
-                } catch (e) {
-                  console.log(`⚠️ อ่านลิงก์เรดาร์จาก towercam ไม่สำเร็จ: ${e.message}`);
-                }
-              }
-
-              candidates.push(
-                { name: 'Direct TMD (curl -k)', url: tmdUrl },
-                { name: 'Cloudflare Proxy (clean)', url: 'https://chandy-radar-proxy.chandy-score.workers.dev/?url=' + encodeURIComponent(tmdUrl) },
-                { name: 'wsrv.nl Proxy', url: 'https://wsrv.nl/?url=' + encodeURIComponent(noProto) + '&output=jpg&n=-1' }
-              );
-
-              for (const c of candidates) {
-                try {
-                  const buf = execFileSync('curl', [
-                    '-sSLk',
-                    '--max-time', '12',
-                    '--retry', '0',
-                    '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-                    '-H', 'Referer: https://weather.tmd.go.th/',
-                    c.url
-                  ], { maxBuffer: 15 * 1024 * 1024 });
-
-                  if (isValidImg(buf)) {
-                    console.log(`✅ โหลดภาพเรดาร์สำเร็จจาก [${c.name}] (${(buf.length / 1024).toFixed(1)} KB)`);
-                    return buf;
-                  }
-                  const preview = buf.toString('utf8', 0, 120).replace(/\s+/g, ' ');
-                  console.log(`⚠️ [${c.name}] ไม่ใช่ไฟล์รูปภาพ (${buf.length} bytes): ${preview}`);
-                } catch (err) {
-                  console.log(`⚠️ [${c.name}] ล้มเหลว: ${err.message}`);
-                }
-              }
-              return null;
-            };
-
-            // สร้างภาพเรดาร์สำรองจาก RainViewer ซูมระดับ 9 ให้เห็นวง 50 NM พอดีกรอบ (10 / 20 / 50 NM)
-            const buildRainViewerBackupPng = async (page) => {
-              const res = await page.evaluate(async () => {
-                const LAT = 15.0358, LON = 100.9125; // VTMM (Muangkom / Chandy Range)
-                const W = 1480, H = 1360;            // กรอบกลาง 50%x50% (740x680) พอดีช่องเรดาร์ในการ์ด METAR
-                const cx = W / 2, cy = H / 2;
-                const zBase = 9;
-                const zRv = 7;
-                const rvScale = Math.pow(2, zBase - zRv); // 4x
-
-                const toWorldPx = (lat, lon, z) => {
-                  const s = 256 * Math.pow(2, z);
-                  const sy = Math.sin((lat * Math.PI) / 180);
-                  return {
-                    x: ((lon + 180) / 360) * s,
-                    y: (0.5 - Math.log((1 + sy) / (1 - sy)) / (4 * Math.PI)) * s
-                  };
-                };
-
-                const loadImg = (url) => new Promise((resolve) => {
-                  const img = new Image();
-                  img.crossOrigin = 'anonymous';
-                  const timer = setTimeout(() => resolve(null), 10000);
-                  img.onload = () => { clearTimeout(timer); resolve(img); };
-                  img.onerror = () => { clearTimeout(timer); resolve(null); };
-                  img.src = url;
-                });
-
-                const metaRes = await fetch('https://api.rainviewer.com/public/weather-maps.json');
-                if (!metaRes.ok) throw new Error('RainViewer API HTTP ' + metaRes.status);
-                const meta = await metaRes.json();
-                const past = (meta && meta.radar && Array.isArray(meta.radar.past)) ? meta.radar.past : [];
-                if (!past.length || !meta.host) throw new Error('No RainViewer frames');
-                const latest = past[past.length - 1];
-
-                const cv = document.createElement('canvas');
-                cv.width = W;
-                cv.height = H;
-                const ctx = cv.getContext('2d');
-                ctx.fillStyle = '#0b131e';
-                ctx.fillRect(0, 0, W, H);
-
-                // 1) วาดแผนที่ดาวเทียม + ชื่อจังหวัด (Esri z=9 เฉพาะพื้นที่ครอบคลุมกรอบกลาง)
-                const c9 = toWorldPx(LAT, LON, zBase);
-                const ox9 = c9.x - cx, oy9 = c9.y - cy;
-                const tx0 = Math.floor((ox9 + 300) / 256), tx1 = Math.floor((ox9 + 1180) / 256);
-                const ty0 = Math.floor((oy9 + 280) / 256), ty1 = Math.floor((oy9 + 1080) / 256);
-
-                const satJobs = [];
-                const refJobs = [];
-                for (let tx = tx0; tx <= tx1; tx++) {
-                  for (let ty = ty0; ty <= ty1; ty++) {
-                    const dx = Math.round(tx * 256 - ox9);
-                    const dy = Math.round(ty * 256 - oy9);
-                    satJobs.push(loadImg(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zBase}/${ty}/${tx}`).then(im => ({ im, dx, dy })));
-                    refJobs.push(loadImg(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/${zBase}/${ty}/${tx}`).then(im => ({ im, dx, dy })));
-                  }
-                }
-                const satTiles = await Promise.all(satJobs);
-                satTiles.forEach(t => { if (t.im) ctx.drawImage(t.im, t.dx, t.dy, 256, 256); });
-
-                // กดแสงพื้นหลังเล็กน้อยให้สีฝนเรดาร์เด่นชัด
-                ctx.fillStyle = 'rgba(5, 12, 22, 0.28)';
-                ctx.fillRect(0, 0, W, H);
-
-                const refTiles = await Promise.all(refJobs);
-                refTiles.forEach(t => { if (t.im) ctx.drawImage(t.im, t.dx, t.dy, 256, 256); });
-
-                // 2) วาดภาพกลุ่มฝน RainViewer (z=7 ขยาย 4 เท่าให้ตรงพิกัด z=9 เป๊ะ)
-                const c7 = toWorldPx(LAT, LON, zRv);
-                const ox7 = c7.x - cx / rvScale, oy7 = c7.y - cy / rvScale;
-                const rx0 = Math.floor((ox7 + 300 / rvScale) / 256), rx1 = Math.floor((ox7 + 1180 / rvScale) / 256);
-                const ry0 = Math.floor((oy7 + 280 / rvScale) / 256), ry1 = Math.floor((oy7 + 1080 / rvScale) / 256);
-                const rvTilePx = 256 * rvScale;
-
-                const rvJobs = [];
-                for (let tx = rx0; tx <= rx1; tx++) {
-                  for (let ty = ry0; ty <= ry1; ty++) {
-                    const dx = (tx * 256 - ox7) * rvScale;
-                    const dy = (ty * 256 - oy7) * rvScale;
-                    rvJobs.push(loadImg(`${meta.host}${latest.path}/256/${zRv}/${tx}/${ty}/2/1_1.png`).then(im => ({ im, dx, dy })));
-                  }
-                }
-                const rvTiles = await Promise.all(rvJobs);
-                ctx.save();
-                ctx.globalAlpha = 0.85;
-                rvTiles.forEach(t => { if (t.im) ctx.drawImage(t.im, t.dx, t.dy, rvTilePx, rvTilePx); });
-                ctx.restore();
-
-                // 3) วาดวงแหวนระยะรอบสนามฝึกฯ (10 / 20 / 50 NM เท่านั้น)
-                const mpp9 = 156543.03392 * Math.cos((LAT * Math.PI) / 180) / Math.pow(2, zBase);
-                const pxPerNm = 1852 / mpp9;
-                const rings = [
-                  { nm: 10, color: '#f39c12', dash: [], width: 2.2, inside: false },
-                  { nm: 20, color: '#00cc66', dash: [6, 5], width: 2.4, inside: false },
-                  { nm: 50, color: 'rgba(255, 255, 255, 0.75)', dash: [8, 6], width: 2, inside: true }
-                ];
-
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.font = "bold 15px 'Consolas', sans-serif";
-                rings.forEach(rg => {
-                  const r = rg.nm * pxPerNm;
-                  ctx.save();
-                  ctx.beginPath();
-                  ctx.setLineDash(rg.dash);
-                  ctx.strokeStyle = rg.color;
-                  ctx.lineWidth = rg.width;
-                  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-                  ctx.stroke();
-                  ctx.restore();
-
-                  const lblY = rg.inside ? (cy - r + 15) : (cy - r - 12);
-                  ctx.fillStyle = 'rgba(0,0,0,0.72)';
-                  ctx.fillRect(cx - 29, lblY - 9, 58, 18);
-                  ctx.fillStyle = rg.nm === 10 ? '#facc15' : (rg.nm === 20 ? '#00ffcc' : '#ffffff');
-                  ctx.fillText(`${rg.nm} NM`, cx, lblY);
-                });
-
-                // จุดศูนย์กลาง VTMM
-                ctx.beginPath();
-                ctx.arc(cx, cy, 6, 0, Math.PI * 2);
-                ctx.fillStyle = '#00ffcc';
-                ctx.fill();
-                ctx.lineWidth = 2;
-                ctx.strokeStyle = '#000000';
-                ctx.stroke();
-
-                ctx.font = "bold 15px 'Consolas', sans-serif";
-                ctx.textAlign = 'left';
-                ctx.textBaseline = 'middle';
-                ctx.fillStyle = 'rgba(0,0,0,0.75)';
-                ctx.fillRect(cx + 10, cy - 11, 52, 22);
-                ctx.fillStyle = '#00ffcc';
-                ctx.fillText('VTMM', cx + 16, cy);
-
-                // 4) ป้ายระบุแหล่งภาพและเวลาเรดาร์ (มุมซ้ายล่างของกรอบที่มองเห็น)
-                const bkkTime = new Intl.DateTimeFormat('en-GB', {
-                  timeZone: 'Asia/Bangkok',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  hour12: false
-                }).format(new Date(latest.time * 1000));
-
-                const labelText = `📡 RAINVIEWER • ${bkkTime} L (50 NM)`;
-                ctx.font = "bold 17px 'Consolas', 'IBM Plex Sans Thai', sans-serif";
-                const textW = ctx.measureText(labelText).width;
-                const bx = 390, by = 964, bw = textW + 24, bh = 34;
-                ctx.fillStyle = 'rgba(11, 19, 30, 0.88)';
-                ctx.fillRect(bx, by, bw, bh);
-                ctx.strokeStyle = '#00ffcc';
-                ctx.lineWidth = 2;
-                ctx.strokeRect(bx, by, bw, bh);
-                ctx.fillStyle = '#00ffcc';
-                ctx.textAlign = 'left';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(labelText, bx + 12, by + bh / 2);
-
-                return {
-                  b64: cv.toDataURL('image/png').split(',')[1],
-                  bkkTime
-                };
-              });
-
-              return {
-                buf: Buffer.from(res.b64, 'base64'),
-                bkkTime: res.bkkTime
-              };
-            };
-
-            const defaultRadarUrl = 'https://weather.tmd.go.th/kkw/kkw240_HQ_latest.jpg';
-            console.log('0. กำลังโหลดภาพเรดาร์ล่วงหน้าจากฝั่ง Runner...');
-            let activeRadarBuf = fetchRadarViaRunner(defaultRadarUrl);
-            let usingRainViewerBackup = false;
-
             const browser = await chromium.launch({ headless: true });
             const page = await browser.newPage({
               viewport: { width: 1920, height: 1080 },
               timezoneId: 'Asia/Bangkok'
-            });
-
-            await page.route('**/chandy-radar-proxy.chandy-score.workers.dev/**', async (route) => {
-              if (activeRadarBuf) {
-                const isPng = activeRadarBuf[0] === 0x89 && activeRadarBuf[1] === 0x50;
-                await route.fulfill({
-                  status: 200,
-                  contentType: isPng ? 'image/png' : 'image/jpeg',
-                  headers: {
-                    'Access-Control-Allow-Origin': '*',
-                    'Cache-Control': 'no-store'
-                  },
-                  body: activeRadarBuf
-                });
-                return;
-              }
-              await route.continue();
             });
 
             // คงเป็น PNG และย่อความกว้างเฉพาะกรณีภาพกว้างเกิน 2000px เพื่อคงความคมชัดของตัวอักษร
@@ -331,42 +78,35 @@ jobs:
               timeout: 60000
             });
 
-            // รอจนกว่าข้อมูล METAR/TAF และฟอนต์ภาษาไทยจะโหลดเสร็จ
+            // รอจนกว่าข้อมูล METAR/TAF, Upper Wind (สำหรับลูกศรทิศทางลม) และฟอนต์ไทยจะโหลดเสร็จ
             await page.waitForFunction(() => {
               const ov = document.getElementById('overlay');
               return !ov || ov.classList.contains('hide');
             }, { timeout: 45000 }).catch(() => console.log('⚠️ รอ overlay timeout, ดำเนินการต่อ...'));
+
+            await page.waitForFunction(() =>
+              typeof uwState !== 'undefined' &&
+              Array.isArray(uwState.rows) &&
+              uwState.rows.length > 0,
+              { timeout: 20000 }
+            ).catch(() => console.log('⚠️ รอ Upper Wind timeout, ดำเนินการต่อ...'));
+
+            await page.waitForFunction(() =>
+              window.ATC_ALERT_ENGINE && window.ATC_ALERT_ENGINE.last !== null,
+              { timeout: 15000 }
+            ).catch(() => console.log('⚠️ รอ AI Engine timeout, ดำเนินการต่อ...'));
+
             await page.evaluate(() => document.fonts.ready);
-            await page.waitForTimeout(3000);
+            await page.waitForTimeout(2000);
 
-            // หากภาพกรมอุตุฯ โหลดไม่ได้ (403) ให้สร้างภาพเรดาร์สำรองจาก RainViewer แทนทันที
-            if (!activeRadarBuf) {
-              console.log('📡 ดึงภาพกรมอุตุฯ ไม่ได้ -> สลับไปสร้างภาพเรดาร์จาก RainViewer แทน...');
-              try {
-                const rv = await buildRainViewerBackupPng(page);
-                activeRadarBuf = rv.buf;
-                usingRainViewerBackup = true;
-                console.log(`✅ สร้างภาพ RainViewer Backup สำเร็จ (เวลา ${rv.bkkTime} L, ${(rv.buf.length / 1024).toFixed(1)} KB)`);
-              } catch (rvErr) {
-                console.log('⚠️ สร้างภาพ RainViewer Backup ล้มเหลว:', rvErr.message);
-              }
-            }
+            // สลับช่องที่ 3 เป็น Tab 4 (RAINVIEWER)
+            console.log('2. สลับช่องที่ 3 เป็น Tab 4 (RAINVIEWER)...');
+            await page.evaluate(() => {
+              if (typeof switchPanelTab === 'function') switchPanelTab('rainviewer');
+            });
+            await page.waitForTimeout(4000);
 
-            // สลับช่องที่ 3 จาก Mission เป็น TMD RADAR
-            console.log('2. สลับช่องที่ 3 เป็น TMD RADAR...');
-            await page.evaluate((useCenterCrop) => {
-              if (typeof switchPanelTab === 'function') switchPanelTab('radar');
-              if (useCenterCrop) {
-                const dr = document.getElementById('radar-draggable');
-                if (dr) {
-                  dr.style.top = '-50%';
-                  dr.style.left = '-50%';
-                }
-              }
-            }, usingRainViewerBackup);
-            await page.waitForTimeout(3000);
-
-            // กดสร้างภาพ METAR (ใบเดียว)
+            // กดสร้างภาพ METAR (ใบเดียว — พร้อมเรดาร์ RainViewer 50 NM และลูกศรทิศทางลม)
             console.log('3. กำลังสร้างการ์ด METAR VTMM...');
             await page.evaluate(() => {
               window._briefCards = [];
