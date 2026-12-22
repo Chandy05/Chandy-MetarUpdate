@@ -27,14 +27,84 @@ jobs:
         run: |
           cat << 'EOF' > run_capture.js
           const { chromium } = require('playwright');
+          const { execFileSync } = require('child_process');
           const fs = require('fs');
 
           (async () => {
             fs.mkdirSync('wx_out', { recursive: true });
+
+            const isValidImg = (buf) =>
+              Buffer.isBuffer(buf) &&
+              buf.length > 5000 &&
+              ((buf[0] === 0xff && buf[1] === 0xd8) || (buf[0] === 0x89 && buf[1] === 0x50));
+
+            const fetchRadarViaRunner = (tmdUrl) => {
+              const noProto = tmdUrl.replace(/^https?:\/\//i, '');
+              const candidates = [
+                { name: 'Direct TMD (curl -k)', url: tmdUrl },
+                { name: 'Cloudflare Proxy (clean)', url: 'https://chandy-radar-proxy.chandy-score.workers.dev/?url=' + encodeURIComponent(tmdUrl) },
+                { name: 'wsrv.nl Proxy', url: 'https://wsrv.nl/?url=' + encodeURIComponent(noProto) + '&output=jpg&n=-1' }
+              ];
+
+              for (const c of candidates) {
+                try {
+                  const buf = execFileSync('curl', [
+                    '-sSLk',
+                    '--max-time', '15',
+                    '--retry', '1',
+                    '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                    '-H', 'Referer: https://weather.tmd.go.th/',
+                    c.url
+                  ], { maxBuffer: 15 * 1024 * 1024 });
+
+                  if (isValidImg(buf)) {
+                    console.log(`✅ โหลดภาพเรดาร์สำเร็จจาก [${c.name}] (${(buf.length / 1024).toFixed(1)} KB)`);
+                    return buf;
+                  }
+                  const preview = buf.toString('utf8', 0, 120).replace(/\s+/g, ' ');
+                  console.log(`⚠️ [${c.name}] ไม่ใช่ไฟล์รูปภาพ (${buf.length} bytes): ${preview}`);
+                } catch (err) {
+                  console.log(`⚠️ [${c.name}] ล้มเหลว: ${err.message}`);
+                }
+              }
+              return null;
+            };
+
+            const defaultRadarUrl = 'https://weather.tmd.go.th/kkw/kkw240_HQ_latest.jpg';
+            console.log('0. กำลังโหลดภาพเรดาร์ล่วงหน้าจากฝั่ง Runner...');
+            const prefetchedRadarBuf = fetchRadarViaRunner(defaultRadarUrl);
+
             const browser = await chromium.launch({ headless: true });
             const page = await browser.newPage({
               viewport: { width: 1920, height: 1080 },
               timezoneId: 'Asia/Bangkok'
+            });
+
+            await page.route('**/chandy-radar-proxy.chandy-score.workers.dev/**', async (route) => {
+              try {
+                const reqUrl = new URL(route.request().url());
+                const targetUrl = reqUrl.searchParams.get('url') || defaultRadarUrl;
+                const imgBuf = (targetUrl === defaultRadarUrl && prefetchedRadarBuf)
+                  ? prefetchedRadarBuf
+                  : fetchRadarViaRunner(targetUrl);
+
+                if (imgBuf) {
+                  const isPng = imgBuf[0] === 0x89 && imgBuf[1] === 0x50;
+                  await route.fulfill({
+                    status: 200,
+                    contentType: isPng ? 'image/png' : 'image/jpeg',
+                    headers: {
+                      'Access-Control-Allow-Origin': '*',
+                      'Cache-Control': 'no-store'
+                    },
+                    body: imgBuf
+                  });
+                  return;
+                }
+              } catch (e) {
+                console.log('⚠️ Route radar error:', e.message);
+              }
+              await route.continue();
             });
 
             // คงเป็น PNG และย่อความกว้างเฉพาะกรณีภาพกว้างเกิน 2000px เพื่อคงความคมชัดของตัวอักษร
