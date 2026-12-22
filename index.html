@@ -62,41 +62,55 @@
         .panel { background-color: var(--panel-bg); border: 2px solid var(--border-color); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; position: relative; min-height: 0; min-width: 0; overflow: hidden; }
         .panel-title { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); font-size: 1.8vw; font-weight: bold; color: #a0aec0; z-index: 10; background: var(--panel-bg); padding: 0 10px; white-space: nowrap;}
 
-        /* --- COL 1: CONDITIONS --- */
+        /* --- COL 1: WIND & QNH (METAR) / TAF TIMELINE (TAF) --- */
         .conditions-panel {
-            flex: 0.8 1 0%;
+            flex: 0.98 1 0%;
             justify-content: flex-start;
             align-items: stretch;
             min-height: 0;
-            padding-top: 45px;
-            padding-bottom: 10px;
-            padding-left: 1.5vw;
+            padding: 46px 14px 12px 14px;
             overflow: hidden;
         }
-        .data-row { display: flex; align-items: center; border-bottom: 1px dashed var(--border-color); padding-bottom: 5px; }
-        .data-label { min-width: 60px; width: 4.5vw; font-size: 1.9vw; font-weight: bold; color: #a0aec0; margin-right: 5px; }
-        
-        /* ป้องกันการตกบรรทัดของกลุ่มคำว่า หมอกแดด */
-        .data-value-container { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; flex: 1; margin-left: 5px; }
-        .data-value { font-size: 2.3vw; font-weight: bold; color: var(--data-color); text-shadow: 0 0 8px rgba(0, 255, 204, 0.4); white-space: nowrap; }
-        .data-weather-desc { font-size: 1.1vw; color: #ffb703; font-weight: normal; margin-top: -2px; white-space: nowrap; min-width: max-content; }
-        
-        .qnh-value { color: #ffb703; font-size: 2.4vw !important; text-shadow: 0 0 10px rgba(255, 183, 3, 0.4); }
-
-        /* --- COL 2: WIND INDICATOR --- */
-        .wind-panel { flex: 1.1; align-items: center; justify-content: flex-start; padding-top: 40px; }
-        .compass-circle { width: 32vh; height: 32vh; border: 5px solid #4a5568; border-radius: 50%; position: relative; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, #1a2a40 0%, #0d1623 100%); box-shadow: inset 0 0 30px rgba(0,0,0,0.9), 0 0 20px rgba(0,0,0,0.6); margin-top: 5px; }
-        .dir-mark { position: absolute; font-size: 1.6vw; font-weight: bold; color: #5a6b82; }
-        .mark-n { top: 5px; color: #8898aa; } .mark-s { bottom: 5px; } .mark-e { right: 8px; } .mark-w { left: 8px; }
+        .metar-wind-qnh-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-evenly;
+            width: 100%;
+            height: 100%;
+            gap: 8px;
+            box-sizing: border-box;
+        }
+        .compass-circle { width: clamp(160px, 25vh, 270px); height: clamp(160px, 25vh, 270px); border: 5px solid #4a5568; border-radius: 50%; position: relative; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, #1a2a40 0%, #0d1623 100%); box-shadow: inset 0 0 30px rgba(0,0,0,0.9), 0 0 20px rgba(0,0,0,0.6); flex-shrink: 0; }
+        .dir-mark { position: absolute; font-size: 1.4vw; font-weight: bold; color: #5a6b82; }
+        .mark-n { top: 4px; color: #8898aa; } .mark-s { bottom: 4px; } .mark-e { right: 8px; } .mark-w { left: 8px; }
         .wind-center { z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; }
-        .wind-dir-text { font-size: 2vw; font-weight: bold; color: var(--text-main); margin-bottom: -5px; margin-top: 10px; }
-        .wind-speed-val { font-size: 5.5vw; font-weight: bold; color: var(--wind-color); text-shadow: 0 0 15px rgba(57, 255, 20, 0.6); line-height: 1; }
-        .wind-unit { font-size: 1vw; color: #a0aec0; margin-top: -2px; }
+        .wind-dir-text { font-size: clamp(15px, 1.7vw, 28px); font-weight: bold; color: var(--text-main); margin-bottom: -4px; margin-top: 6px; }
+        .wind-speed-val { font-size: clamp(34px, 4.4vw, 76px); font-weight: bold; color: var(--wind-color); text-shadow: 0 0 15px rgba(57, 255, 20, 0.6); line-height: 1; }
+        .wind-unit { font-size: clamp(10px, 0.9vw, 15px); color: #a0aec0; margin-top: 0; }
         .wind-needle-container { position: absolute; width: 100%; height: 100%; border-radius: 50%; transition: transform 1.5s cubic-bezier(0.4, 0.0, 0.2, 1); z-index: 5; }
-        .wind-needle { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 1.2vh solid transparent; border-right: 1.2vh solid transparent; border-top: 3.5vh solid var(--wind-color); filter: drop-shadow(0 0 8px var(--wind-color)); }
-        
-        .gust-alert { margin-top: 15px; font-size: 1.8vw; font-weight: bold; animation: blink 1s infinite; height: 2vw; }
-        .caution-box { margin-top: auto; margin-bottom: 5px; width: 95%; padding: 8px; background-color: #2b0a0a; border: 2px solid var(--warning-color); border-radius: 6px; color: var(--warning-color); font-size: 1.4vw; font-weight: bold; text-align: center; animation: pulse-border 2s infinite; text-shadow: 0 0 8px rgba(255,51,51,0.6); }
+        .wind-needle { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 1vh solid transparent; border-right: 1vh solid transparent; border-top: 3vh solid var(--wind-color); filter: drop-shadow(0 0 8px var(--wind-color)); }
+
+        .wind-alert-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; width: 100%; }
+        .gust-alert { font-size: clamp(14px, 1.5vw, 24px); font-weight: bold; animation: blink 1s infinite; }
+        .gust-alert:empty { display: none; }
+        .wind-var-alert { font-size: clamp(12px, 1.2vw, 19px); font-weight: bold; color: #38bdf8; background: rgba(56, 189, 248, 0.14); border: 1px solid #38bdf8; border-radius: 5px; padding: 2px 8px; }
+        .wind-var-alert:empty { display: none; }
+
+        .qnh-box { width: 96%; display: flex; align-items: center; justify-content: space-between; background: #0c1624; border: 2px solid var(--accent-gold); border-radius: 8px; padding: 8px 16px; box-sizing: border-box; flex-shrink: 0; }
+        .qnh-box-label { font-size: clamp(16px, 1.6vw, 26px); font-weight: bold; color: #a0aec0; letter-spacing: 1px; }
+        .qnh-value { color: #ffb703; font-size: clamp(22px, 2.3vw, 40px) !important; text-shadow: 0 0 10px rgba(255, 183, 3, 0.4); }
+
+        .caution-box { width: 96%; padding: 8px 10px; background-color: #2b0a0a; border: 2px solid var(--warning-color); border-radius: 6px; color: #ff6b6b; font-size: clamp(12px, 1.15vw, 18px); font-weight: bold; text-align: center; box-sizing: border-box; animation: none !important; text-shadow: 0 0 6px rgba(255,51,51,0.45); }
+
+        /* --- COL 2: CONDITIONS (METAR) / SMART AREA PREDICTOR (TAF) --- */
+        .wind-panel { flex: 0.98 1 0%; align-items: stretch; justify-content: flex-start; padding: 46px 14px 10px 1.4vw; }
+        .data-row { display: flex; align-items: center; border-bottom: 1px dashed var(--border-color); padding-bottom: 5px; }
+        .data-label { min-width: 65px; width: 4.8vw; font-size: 1.75vw; font-weight: bold; color: #a0aec0; margin-right: 8px; flex-shrink: 0; }
+        .tmp-dp-label { width: auto !important; min-width: auto !important; margin-right: 18px !important; }
+        .data-value { font-size: 2.1vw; font-weight: bold; color: var(--data-color); text-shadow: 0 0 8px rgba(0, 255, 204, 0.4); white-space: nowrap; }
+        .wx-value { white-space: normal; line-height: 1.25; }
+        .wx-value.has-wx { color: #ffb703; font-size: 1.75vw; text-shadow: 0 0 8px rgba(255, 183, 3, 0.4); }
 
         /* --- COL 3: RADAR --- */
         .radar-panel { flex: 1.3; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
@@ -148,25 +162,28 @@
             .clock-box { font-size: 3.5vw; }
             .raw-metar-box { font-size: 3.5vw; white-space: nowrap; word-break: normal; }
             
-            .data-label { font-size: 4vw; width: 100px; }
-            .data-value { font-size: 5vw; }
-            .data-weather-desc { font-size: 3.5vw; white-space: nowrap; min-width: max-content; }
-            .qnh-value { font-size: 6.5vw !important; }
+            .data-label { font-size: 4vw; width: 96px; }
+            .data-value { font-size: 4.8vw; }
+            .wx-value.has-wx { font-size: 4.2vw; }
+            .qnh-box-label { font-size: 4.5vw; }
+            .qnh-value { font-size: 6vw !important; }
             .panel-title { font-size: 3.5vw; }
             
-            .compass-circle { width: 60vw; height: 60vw; max-width: 350px; max-height: 350px; margin-top: 30px; }
-            .wind-dir-text { font-size: 6vw; }
-            .wind-speed-val { font-size: 15vw; }
-            .wind-unit { font-size: 4vw; }
-            .dir-mark { font-size: 4vw; }
-            .gust-alert { font-size: 5vw; height: 6vw; }
-            .caution-box { font-size: 4vw; }
+            .compass-circle { width: 54vw; height: 54vw; max-width: 280px; max-height: 280px; margin-top: 12px; }
+            .wind-dir-text { font-size: 5.5vw; }
+            .wind-speed-val { font-size: 13vw; }
+            .wind-unit { font-size: 3.5vw; }
+            .dir-mark { font-size: 3.8vw; }
+            .gust-alert { font-size: 4.5vw; }
+            .wind-var-alert { font-size: 3.6vw; }
+            .caution-box { font-size: 3.8vw; }
             
             .radar-panel { height: auto; min-height: 50vh; }
             .radar-title-text { font-size: 3.5vw; }
             .radar-dropdown { font-size: 3vw; max-width: 100%; }
             #box3-taf { min-height: 50vh; overflow-y: auto; }
-            #mission-viewport, #radar-viewport, #windy-viewport { min-height: 50vh; }
+            #mission-viewport, #radar-viewport, #windy-viewport, #rainviewer-viewport { min-height: 50vh; }
+            .panel-tabs { flex-wrap: wrap; }
             
             .tot-big-clock { font-size: 18vw; }
             .tot-record { font-size: 5vw; padding: 10px; }
@@ -509,7 +526,8 @@
 #box3-taf.hide,
 #box3-metar.hide,
 #box2-taf.hide,
-#box2-metar.hide { display: none !important; }
+#box1-metar.hide,
+#metar-view-content.hide { display: none !important; }
 
 #box3-taf:not(.hide) {
     display: flex !important;
@@ -1049,24 +1067,21 @@ input.atc-time24.invalid { border-color: #e53e3e !important; }
 
     <div class="dashboard-container">
         
-        <div class="panel conditions-panel" style="padding-top: 50px;">
-            <div class="panel-title" style="white-space: nowrap;" id="box1-title"><span id="flight-rule-text" style="color: #00cc66;">VMC</span> CONDITIONS <span style="margin-left: 15px; color: #a0aec0;">TIME</span> <span id="val-time" style="color: #ffffff; margin-left: 5px;">----</span></div>
-            
-            <!-- METAR View -->
-            <div id="metar-view-content" style="display: flex; flex-direction: column; justify-content: space-evenly; height: 100%;">
-                <div class="data-row" style="align-items: flex-start;">
-                    <div class="data-label" style="margin-top: 3px;">VIS.</div>
-                    <div class="data-value-container">
-                        <div class="data-value" id="val-vis">----</div>
-                        <div class="data-weather-desc" id="val-wx"></div>
-                    </div>
+        <div class="panel conditions-panel" id="panel-box-1" style="padding-top: 48px;">
+            <div class="panel-title" style="white-space: nowrap;" id="box1-title">WIND &amp; QNH</div>
+
+            <!-- METAR View (Col 1: Wind + Gust/Var + QNH + Warning) -->
+            <div id="box1-metar" class="metar-wind-qnh-wrap">
+                <div class="compass-circle"><div class="dir-mark mark-n">N</div><div class="dir-mark mark-e">E</div><div class="dir-mark mark-s">S</div><div class="dir-mark mark-w">W</div><div class="wind-center"><div class="wind-dir-text" id="wind-dir-text">---°</div><div class="wind-speed-val" id="wind-spd">--</div><div class="wind-unit">KNOTS</div></div><div class="wind-needle-container" id="wind-needle-box"><div class="wind-needle"></div></div></div>
+                <div id="wind-alert-row" class="wind-alert-row hide">
+                    <div id="gust-alert" class="gust-alert"></div>
+                    <div id="wind-var-alert" class="wind-var-alert"></div>
                 </div>
-                <div class="data-row"><div class="data-label">FEW.</div><div class="data-value" id="val-few">----</div></div>
-                <div class="data-row"><div class="data-label">SCT.</div><div class="data-value" id="val-sct">----</div></div>
-                <div class="data-row"><div class="data-label">BKN.</div><div class="data-value" id="val-bkn">----</div></div>
-                <div class="data-row"><div class="data-label">OVC.</div><div class="data-value" id="val-ovc">----</div></div>
-                <div class="data-row"><div class="data-label">QNH</div><div class="data-value qnh-value" id="val-qnh">----</div></div>
-                <div class="data-row" style="border: none; padding-bottom: 0;"><div class="data-label" style="width: auto !important; min-width: auto !important; margin-right: 30px !important;">TMP/DP</div><div class="data-value" id="val-temp" style="color: #3498db;">----</div></div>
+                <div class="qnh-box">
+                    <div class="qnh-box-label">QNH</div>
+                    <div class="data-value qnh-value" id="val-qnh">----</div>
+                </div>
+                <div id="caution-box" class="caution-box hide">WARNING: NIL</div>
             </div>
 
             <!-- TAF View (Timeline) -->
@@ -1076,12 +1091,17 @@ input.atc-time24.invalid { border-color: #e53e3e !important; }
         </div>
 
         <div class="panel wind-panel" id="panel-box-2">
-            <div class="panel-title" id="box2-title">WIND INDICATOR</div>
-            <!-- METAR View -->
-            <div id="box2-metar" style="display:flex; flex-direction:column; align-items:center; width:100%; height:100%;">
-                <div class="compass-circle"><div class="dir-mark mark-n">N</div><div class="dir-mark mark-e">E</div><div class="dir-mark mark-s">S</div><div class="dir-mark mark-w">W</div><div class="wind-center"><div class="wind-dir-text" id="wind-dir-text">---°</div><div class="wind-speed-val" id="wind-spd">--</div><div class="wind-unit">KNOTS</div></div><div class="wind-needle-container" id="wind-needle-box"><div class="wind-needle"></div></div></div>
-                <div id="gust-alert" class="gust-alert"></div>
-                <div id="caution-box" class="caution-box hide">WARNING: NIL</div>
+            <div class="panel-title" style="white-space: nowrap;" id="box2-title"><span id="flight-rule-text" style="color: #00cc66;">VMC</span> CONDITIONS <span style="margin-left: 15px; color: #a0aec0;">TIME</span> <span id="val-time" style="color: #ffffff; margin-left: 5px;">----</span></div>
+
+            <!-- METAR View (Col 2: Conditions + WX Row) -->
+            <div id="metar-view-content" style="display: flex; flex-direction: column; justify-content: space-evenly; width: 100%; height: 100%;">
+                <div class="data-row"><div class="data-label">VIS.</div><div class="data-value" id="val-vis">----</div></div>
+                <div class="data-row"><div class="data-label">WX.</div><div class="data-value wx-value" id="val-wx">----</div></div>
+                <div class="data-row"><div class="data-label">FEW.</div><div class="data-value" id="val-few">----</div></div>
+                <div class="data-row"><div class="data-label">SCT.</div><div class="data-value" id="val-sct">----</div></div>
+                <div class="data-row"><div class="data-label">BKN.</div><div class="data-value" id="val-bkn">----</div></div>
+                <div class="data-row"><div class="data-label">OVC.</div><div class="data-value" id="val-ovc">----</div></div>
+                <div class="data-row" style="border: none; padding-bottom: 0;"><div class="data-label tmp-dp-label">TMP/DP</div><div class="data-value" id="val-temp" style="color: #3498db;">----</div></div>
             </div>
             <!-- TAF View (Smart Query) -->
             <div id="box2-taf" class="hide" style="width:100%; flex:1 1 auto; display:flex; flex-direction:column; gap:5px; padding-top:20px; padding-bottom:2px; padding-left:0; padding-right:0; min-height:0; overflow:hidden; box-sizing:border-box;">
@@ -1137,6 +1157,7 @@ input.atc-time24.invalid { border-color: #e53e3e !important; }
                             <button class="panel-tab active" id="tab-mission" onclick="switchPanelTab('mission')">MISSION & NOTAM</button>
                             <button class="panel-tab" id="tab-radar" onclick="switchPanelTab('radar')">TMD RADAR</button>
                             <button class="panel-tab" id="tab-windy" onclick="switchPanelTab('windy')">WINDY MAP</button>
+                            <button class="panel-tab" id="tab-rainviewer" onclick="switchPanelTab('rainviewer')">RAINVIEWER</button>
                         </div>
                         
                         <select id="radar-select" class="radar-dropdown">
@@ -1170,6 +1191,11 @@ input.atc-time24.invalid { border-color: #e53e3e !important; }
                 <div class="radar-viewport hide" id="windy-viewport" style="cursor: crosshair; overflow: hidden; position: relative;">
                     <iframe id="uwFrame" style="position: absolute; top: 0; left: 0; width: 100%; height: calc(100% + 55px); border: none;" src="about:blank" loading="lazy"></iframe>
                     <button type="button" onclick="openWindyFullscreen()" title="ขยายเต็มจอ (Fullscreen)" aria-label="ขยายแผนที่ Windy เต็มหน้าจอ" style="position: absolute; top: 125px; right: 11px; width: 30px; height: 30px; background: rgba(60, 60, 60, 0.7); color: #fff; border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 100; font-size: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.4); transition: 0.2s;" onmouseover="this.style.background='rgba(90, 90, 90, 0.9)'" onmouseout="this.style.background='rgba(60, 60, 60, 0.7)'">🔍</button>
+                </div>
+
+                <div class="radar-viewport hide" id="rainviewer-viewport" style="cursor: grab; position: relative; background: #0b131e;">
+                    <div id="metar-rv-map" style="width: 100%; height: 100%;"></div>
+                    <button type="button" id="metar-rv-badge" onclick="updateMetarRvLayer()" title="คลิกเพื่อรีเฟรชเรดาร์" style="position: absolute; bottom: 10px; left: 10px; z-index: 1000; background: rgba(11, 19, 30, 0.88); color: #00ffcc; border: 1.5px solid #00ffcc; border-radius: 5px; padding: 4px 10px; font-family: 'Consolas', 'IBM Plex Sans Thai', monospace; font-size: clamp(11px, 0.95vw, 15px); font-weight: bold; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.6);">📡 RAINVIEWER • --:-- L ↻</button>
                 </div>
 
                 <div class="radar-viewport" id="mission-viewport" style="cursor: default; padding: 15px; box-sizing: border-box; background-color: #0b131e; display: flex; flex-direction: column;">
@@ -1332,7 +1358,51 @@ input.atc-time24.invalid { border-color: #e53e3e !important; }
         let manualWxData = null;
         let currentParsedData = null; let currentWxMode = 'METAR';
 
-        const wxDictionary = { 'HZ': 'หมอกแดด', 'BR': 'ในหมอก', 'FG': 'หมอกหนา', 'RA': 'มีฝน', '-RA': 'ฝนเบา', '+RA': 'ฝนหนัก', 'TS': 'ฝนฟ้าคะนอง', 'VCSH': 'ฝนระยะไกล', 'VCTS': 'ฝนฟ้าคะนองระยะไกล', 'DZ': 'ฝนละออง', 'SHRA': 'ฝนซู่' };
+        const wxDictionary = {
+            // ทัศนวิสัย / หมอก / ฝุ่นควัน
+            'HZ': 'หมอกแดด',
+            'BR': 'ในหมอก',
+            'FG': 'หมอกหนา',
+            'BCFG': 'หมอกเป็นหย่อม',
+            'MIFG': 'หมอกเรี่ยพื้น',
+            'PRFG': 'หมอกบางส่วน',
+            'VCFG': 'หมอกระยะใกล้',
+            'FU': 'หมอกควัน',
+            'DU': 'ฝุ่นฟุ้งกระจาย',
+            'SA': 'ทรายฟุ้งกระจาย',
+            'VA': 'เถ้าภูเขาไฟ',
+            // ฝนและลูกเห็บ
+            'DZ': 'ฝนละออง',
+            '-DZ': 'ฝนละอองเบา',
+            '+DZ': 'ฝนละอองหนัก',
+            'RA': 'ในฝน',
+            '-RA': 'ฝนเบา',
+            '+RA': 'ฝนหนัก',
+            'DZRA': 'ฝนละอองปนฝน',
+            '-DZRA': 'ฝนละอองปนฝนเบา',
+            'RADZ': 'ฝนปนฝนละออง',
+            '-RADZ': 'ฝนปนฝนละอองเบา',
+            'SHRA': 'ฝนซู่',
+            '-SHRA': 'ฝนซู่เบา',
+            '+SHRA': 'ฝนซู่หนัก',
+            'VCSH': 'ฝนซู่ระยะใกล้',
+            'GR': 'ลูกเห็บ',
+            'GS': 'ลูกเห็บขนาดเล็ก',
+            // พายุฝนฟ้าคะนองและลมอันตราย
+            'TS': 'ฝนฟ้าคะนอง',
+            'VCTS': 'ฝนฟ้าคะนองระยะใกล้',
+            'TSRA': 'พายุฝนฟ้าคะนอง',
+            '-TSRA': 'พายุฝนฟ้าคะนองเบา',
+            '+TSRA': 'พายุฝนฟ้าคะนองหนัก',
+            'TSGR': 'พายุฝนฟ้าคะนองและลูกเห็บ',
+            '+TSGR': 'พายุฝนฟ้าคะนองหนักและลูกเห็บ',
+            'SQ': 'ลมกรรโชกแรง',
+            'FC': 'พายุงวงช้าง',
+            '+FC': 'พายุหมุน',
+            'DS': 'พายุฝุ่น',
+            'SS': 'พายุทราย',
+            'NSW': 'ไม่มีเหตุการณ์สำคัญ'
+        };
 
         function setWxMode(mode) {
             currentWxMode = mode;
@@ -1342,12 +1412,12 @@ input.atc-time24.invalid { border-color: #e53e3e !important; }
             document.getElementById('btn-mode-metar').classList.toggle('active', mode === 'METAR');
             document.getElementById('btn-mode-taf').classList.toggle('active', mode === 'TAF');
             
-            const metarView = document.getElementById('metar-view-content');
+            const box1Metar = document.getElementById('box1-metar');
             const tafView = document.getElementById('taf-view-content');
             const titleEl = document.getElementById('box1-title');
 
             const box2Title = document.getElementById('box2-title');
-            const box2Metar = document.getElementById('box2-metar');
+            const metarView = document.getElementById('metar-view-content');
             const box2Taf = document.getElementById('box2-taf');
 
             const box3Title = document.getElementById('box3-title');
@@ -1355,24 +1425,28 @@ input.atc-time24.invalid { border-color: #e53e3e !important; }
             const box3Taf = document.getElementById('box3-taf');
 
             if(mode === 'METAR') {
-                metarView.classList.remove('hide'); tafView.classList.add('hide');
+                if (box1Metar) box1Metar.classList.remove('hide');
+                tafView.classList.add('hide');
+                titleEl.innerText = "WIND & QNH";
+
                 const flightRule = currentParsedData ? currentParsedData.flightRule : 'N/A';
                 const flightRuleColor = flightRule === 'IMC' ? '#ff3333' :
                     (flightRule === 'VMC' ? '#00cc66' : '#555');
-                titleEl.innerHTML = `<span id="flight-rule-text" style="color:${flightRuleColor};">${flightRule}</span> CONDITIONS <span style="margin-left: 15px; color: #a0aec0;">TIME</span> <span id="val-time" style="color: #ffffff; margin-left: 5px;">${currentParsedData ? currentParsedData.time : '----'}</span>`;
-                
-                box2Title.innerText = "WIND INDICATOR";
-                box2Metar.style.display = 'flex'; box2Taf.classList.add('hide');
+                box2Title.innerHTML = `<span id="flight-rule-text" style="color:${flightRuleColor};">${flightRule}</span> CONDITIONS <span style="margin-left: 15px; color: #a0aec0;">TIME</span> <span id="val-time" style="color: #ffffff; margin-left: 5px;">${currentParsedData ? currentParsedData.time : '----'}</span>`;
+                if (metarView) { metarView.style.display = 'flex'; metarView.classList.remove('hide'); }
+                box2Taf.classList.add('hide');
                 
                 box3Title.classList.add('hide');
                 box3Metar.classList.remove('hide'); box3Taf.classList.add('hide');
                 
             } else {
-                metarView.classList.add('hide'); tafView.classList.remove('hide');
+                if (box1Metar) box1Metar.classList.add('hide');
+                tafView.classList.remove('hide');
                 titleEl.innerHTML = `<span style="color: #f39c12;">FORECAST TIMELINE (TAF)</span>`;
 
                 box2Title.innerHTML = `<span style="color: #00ffcc;">SMART AREA PREDICTOR</span>`;
-                box2Metar.style.display = 'none'; box2Taf.classList.remove('hide');
+                if (metarView) { metarView.style.display = 'none'; metarView.classList.add('hide'); }
+                box2Taf.classList.remove('hide');
 
                 box3Title.classList.add('hide');
                 box3Metar.classList.add('hide'); box3Taf.classList.remove('hide');
@@ -1770,16 +1844,20 @@ function renderTafTimeline(tafRaw) {
         }
         
         function parseMetar(metar) { 
-            let parsed = { raw: metar, time: '----', vis: '----', visVal: '', wxDesc: '', few: '----', sct: '----', bkn: '----', ovc: '----', qnh: '----', tempDew: '----', windDir: '000', windSpd: '00', gust: null, isVrb: false, flightRule: 'VMC', caution: [] }; 
+            let parsed = { raw: metar, time: '----', vis: '----', visVal: '', wxDesc: '----', few: '----', sct: '----', bkn: '----', ovc: '----', qnh: '----', tempDew: '----', windDir: '000', windSpd: '00', gust: null, windVar: null, isVrb: false, flightRule: 'VMC', caution: [] }; 
+            const metarBeforeRmk = metar.split(/\bRMK\b/)[0];
             
-            const timeMatch = metar.match(/\b\d{2}(\d{4})Z\b/); 
+            const timeMatch = metarBeforeRmk.match(/\b\d{2}(\d{4})Z\b/); 
             if (timeMatch) { 
                 let utcTime = timeMatch[1]; let hours = parseInt(utcTime.substring(0, 2), 10); let mins = utcTime.substring(2, 4); 
                 let localHours = (hours + 7) % 24; parsed.time = `${localHours.toString().padStart(2, '0')}${mins} L`; 
             } 
             
-            const windMatch = metar.match(/\b(VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?KT\b/); 
+            const windMatch = metarBeforeRmk.match(/\b(VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?KT\b/); 
             if (windMatch) { parsed.windDir = windMatch[1]; parsed.windSpd = windMatch[2]; if(windMatch[3]) parsed.gust = windMatch[3]; if(parsed.windDir === 'VRB') parsed.isVrb = true; } 
+
+            const windVarMatch = metarBeforeRmk.match(/\b(\d{3})V(\d{3})\b/);
+            if (windVarMatch) { parsed.windVar = `${windVarMatch[1]}°-${windVarMatch[2]}°`; }
             
             const qnhMatch = metar.match(/\b(A|Q)(\d{4})\b/); 
             if (qnhMatch) { 
@@ -1826,12 +1904,15 @@ function renderTafTimeline(tafRaw) {
                 if(!parsed.few) parsed.few = '----'; if(!parsed.sct) parsed.sct = '----'; if(!parsed.bkn) parsed.bkn = '----'; if(!parsed.ovc) parsed.ovc = '----'; 
             } else if (metar.includes('CAVOK')) { parsed.few = 'CAVOK'; parsed.sct = 'CAVOK'; parsed.bkn = 'CAVOK'; parsed.ovc = 'CAVOK'; lowestCeiling = 999; } 
             
-            let visMeters = 9999; let wxDetected = []; let metarWords = metar.split(' '); 
-            for (let w of metarWords) { if (wxDictionary[w]) wxDetected.push(wxDictionary[w]); } 
+            let visMeters = 9999; let wxDetected = []; let metarWords = metarBeforeRmk.trim().split(/\s+/); 
+            for (let rawW of metarWords) {
+                const w = rawW.replace(/=+$/, '');
+                if (wxDictionary[w]) wxDetected.push(`${wxDictionary[w]} (${w})`);
+            } 
             
-            // ลบคำที่ซ้ำกันออกโดยใช้ Set ก่อนนำไปแสดงผล
+            // ลบคำที่ซ้ำกันออกโดยใช้ Set ก่อนนำไปแสดงผล (ปกติแสดง ----)
             wxDetected = [...new Set(wxDetected)]; 
-            if (wxDetected.length > 0) { parsed.wxDesc = `(${wxDetected.join(', ')})`; }
+            parsed.wxDesc = wxDetected.length > 0 ? wxDetected.join(', ') : '----';
 
             if (metar.includes('CAVOK')) { 
                 parsed.vis = 'CAVOK'; parsed.visVal = 'CAVOK'; visMeters = 9999;
@@ -1842,7 +1923,7 @@ function renderTafTimeline(tafRaw) {
                         if (visMeters === 9999) { parsed.vis = '10 km'; parsed.visVal = '10 kilometers'; }
                         else {
                             const visKm = visMeters / 1000;
-                            const visNm = Math.round(visMeters / 1852);
+                            const visNm = Math.ceil(visMeters / 1852);
                             parsed.vis = visKm + ' km / ' + visNm + ' nm';
                             parsed.visVal = visKm + ' kilometers, ' + visNm + ' nautical miles';
                         }
@@ -1934,8 +2015,8 @@ function renderTafTimeline(tafRaw) {
                 setTextIfExists('val-vis', '----');
                 const wxEl = document.getElementById('val-wx');
                 if (wxEl) {
-                    wxEl.innerText = '';
-                    wxEl.style.display = 'none';
+                    wxEl.innerText = '----';
+                    wxEl.classList.remove('has-wx');
                 }
                 setTextIfExists('val-few', '----');
                 setTextIfExists('val-sct', '----');
@@ -1950,6 +2031,10 @@ function renderTafTimeline(tafRaw) {
                 if (needleBox) needleBox.style.opacity = '0';
                 const gustAlert = document.getElementById('gust-alert');
                 if (gustAlert) gustAlert.innerText = '';
+                const windVarAlert = document.getElementById('wind-var-alert');
+                if (windVarAlert) windVarAlert.innerText = '';
+                const windAlertRow = document.getElementById('wind-alert-row');
+                if (windAlertRow) windAlertRow.classList.add('hide');
                 updateCautionBox_(selectedStation, []);
                 
                 const flightRuleText = document.getElementById('flight-rule-text');
@@ -1973,8 +2058,8 @@ function renderTafTimeline(tafRaw) {
                 
                 const wxEl = document.getElementById('val-wx');
                 if (wxEl) {
-                    wxEl.innerText = pData.wxDesc;
-                    wxEl.style.display = pData.wxDesc ? 'inline-block' : 'none';
+                    wxEl.innerText = pData.wxDesc || '----';
+                    wxEl.classList.toggle('has-wx', Boolean(pData.wxDesc && pData.wxDesc !== '----'));
                 }
                 
                 setTextIfExists('val-few', pData.few, true);
@@ -1994,6 +2079,8 @@ function renderTafTimeline(tafRaw) {
                 if (windSpd) windSpd.innerText = pData.windSpd;
                 const needleBox = document.getElementById('wind-needle-box');
                 const gustAlert = document.getElementById('gust-alert');
+                const windVarAlert = document.getElementById('wind-var-alert');
+                const windAlertRow = document.getElementById('wind-alert-row');
                 if(pData.gust) {
                     if (gustAlert) {
                         gustAlert.innerText = `GUST ${pData.gust} KT`; let gustNum = parseInt(pData.gust, 10);
@@ -2002,6 +2089,12 @@ function renderTafTimeline(tafRaw) {
                         else { gustAlert.style.color = '#f1c40f'; gustAlert.style.textShadow = '0 0 10px #f1c40f'; }
                     }
                 } else if (gustAlert) { gustAlert.innerText = ''; }
+                if (windVarAlert) {
+                    windVarAlert.innerText = pData.windVar ? `VAR ${pData.windVar}` : '';
+                }
+                if (windAlertRow) {
+                    windAlertRow.classList.toggle('hide', !pData.gust && !pData.windVar);
+                }
 
                 const windDirText = document.getElementById('wind-dir-text');
                 if (windDirText) {
@@ -2297,17 +2390,12 @@ function renderTafTimeline(tafRaw) {
             return { dir: dir, spd: spd };
         }
 
-        function updateTafWindArrow() {
-            if (!tafMap) return;
-
-            const target = getTarget();
-            if (!target || !Number.isFinite(target.lat) ||
-                !Number.isFinite(target.lon)) return;
-
+        function getSteeringWindInfo_(targetOverride) {
             let eng = window.ATC_ALERT_ENGINE ? window.ATC_ALERT_ENGINE.last : null;
-            let isSameTarget = !!(eng && eng.target &&
-                Math.abs(Number(eng.target.lat) - target.lat) < 0.02 &&
-                Math.abs(Number(eng.target.lon) - target.lon) < 0.02);
+            const tgt = targetOverride || (typeof getTarget === 'function' ? getTarget() : null);
+            let isSameTarget = !!(eng && eng.target && tgt &&
+                Math.abs(Number(eng.target.lat) - tgt.lat) < 0.02 &&
+                Math.abs(Number(eng.target.lon) - tgt.lon) < 0.02);
             if (!isSameTarget) eng = null;
 
             let rain = eng && eng.hour && eng.hour.rain != null ? eng.hour.rain : 0;
@@ -2333,7 +2421,7 @@ function renderTafTimeline(tafRaw) {
                 altLabel = 'RADAR';
                 isRadarVector = true;
             }
-            // 1. กรณีตรวจพบฝนหนัก/เมฆก่อตัวสูง หรือโมเดลชี้ว่ามีพายุรุนแรง (Fallback ลมชั้นบน)
+            // 1. กรณีตรวจพบฝนหนัก/เมฆก่อตัวสูงจากเรดาร์ (แม้จะอยู่ไกล > 20 NM) หรือโมเดลชี้ว่ามีพายุรุนแรง
             else if (rdrInten >= 3 || (rdrInten === 2 && (rdrCov >= 3.0 || (rdrDist !== null && rdrDist > 15))) || (rain >= 2.5 && (cape >= 1000 || gust >= 25)) || cape >= 1500) {
                 steeringWind = getMeanSteeringWind([5000, 7000, 10000, 15000]);
                 altLabel = '5-15K';
@@ -2342,7 +2430,7 @@ function renderTafTimeline(tafRaw) {
                     altLabel = '10K';
                 }
             }
-            // 2. กรณีตรวจพบฝนปานกลาง หรือโมเดลให้ฝน >= 1.0 mm
+            // 2. กรณีตรวจพบฝนปานกลางจากเรดาร์ หรือโมเดลให้ฝน >= 1.0 mm
             else if (rdrInten === 2 || (rdrDist !== null && rdrDist > 20 && rdrInten >= 1) || rain >= 1.0 || cape >= 800) {
                 steeringWind = getMeanSteeringWind([5000, 7000, 10000]);
                 altLabel = '5-10K';
@@ -2360,34 +2448,31 @@ function renderTafTimeline(tafRaw) {
 
             if (!steeringWind || !Number.isFinite(steeringWind.dir) ||
                 !Number.isFinite(steeringWind.spd) || steeringWind.spd < 2) {
-                if (tafWindArrow) {
-                    tafMap.removeLayer(tafWindArrow);
-                    tafWindArrow = null;
-                }
-                return;
+                return null;
             }
-            const w5k = steeringWind;
+            return { dir: steeringWind.dir, spd: steeringWind.spd, altLabel: altLabel, isRadarVector: isRadarVector };
+        }
+
+        function buildWindArrowDivIcon_(dir, spd, altLabel, isRadarVector) {
             const arrowColor = isRadarVector ? '#00ffcc' : '#ffd166';
             const labelSubColor = isRadarVector ? '#38bdf8' : '#00ffcc';
-
-            const destPos = getDestinationLatLng(target.lat, target.lon, w5k.dir, 20);
-            const directionRad = w5k.dir * Math.PI / 180;
+            const directionRad = dir * Math.PI / 180;
             // วางตัวเลขเยื้องออกไปด้านหางลูกศร (นอกวงแหวน 20 NM) เพื่อไม่ให้ทับลูกศรและไม่ใช้แพดบังแผนที่
             const labelX = 65 + Math.sin(directionRad) * 38;
             const labelY = 65 - Math.cos(directionRad) * 38;
             const outlineShadow = '-1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000, 0 0 5px #000';
-            const icon = L.divIcon({
+            return L.divIcon({
                 className: '',
                 html: `
                     <div style="position:relative;width:130px;height:130px;pointer-events:none;">
-                        <div style="position:absolute;left:65px;top:65px;transform:translate(-50%,-50%) rotate(${w5k.dir}deg);display:flex;align-items:center;justify-content:center;">
+                        <div style="position:absolute;left:65px;top:65px;transform:translate(-50%,-50%) rotate(${dir}deg);display:flex;align-items:center;justify-content:center;">
                             <svg width="36" height="36" viewBox="0 0 24 24">
                                 <path d="M12 2L12 21M12 21L5.5 14.5M12 21L18.5 14.5" stroke="#000000" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
                                 <path d="M12 2L12 21M12 21L5.5 14.5M12 21L18.5 14.5" stroke="${arrowColor}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
                             </svg>
                         </div>
                         <div style="position:absolute;left:${labelX}px;top:${labelY}px;transform:translate(-50%,-50%);font-family:'Consolas',sans-serif;font-weight:bold;white-space:nowrap;display:flex;flex-direction:column;align-items:center;line-height:1.15;text-shadow:${outlineShadow};">
-                            <span style="color:${arrowColor};font-size:15px;">${w5k.spd} KT</span>
+                            <span style="color:${arrowColor};font-size:15px;">${spd} KT</span>
                             <span style="color:${labelSubColor};font-size:12px;">${altLabel}</span>
                         </div>
                     </div>
@@ -2395,7 +2480,25 @@ function renderTafTimeline(tafRaw) {
                 iconSize: [130, 130],
                 iconAnchor: [65, 65]
             });
+        }
 
+        function updateTafWindArrow() {
+            if (!tafMap) return;
+            const target = getTarget();
+            if (!target || !Number.isFinite(target.lat) ||
+                !Number.isFinite(target.lon)) return;
+
+            const wInfo = getSteeringWindInfo_(target);
+            if (!wInfo) {
+                if (tafWindArrow) {
+                    tafMap.removeLayer(tafWindArrow);
+                    tafWindArrow = null;
+                }
+                return;
+            }
+
+            const destPos = getDestinationLatLng(target.lat, target.lon, wInfo.dir, 20);
+            const icon = buildWindArrowDivIcon_(wInfo.dir, wInfo.spd, wInfo.altLabel, wInfo.isRadarVector);
             if (!tafWindArrow) {
                 tafWindArrow = L.marker(destPos, {
                     icon: icon,
@@ -2405,6 +2508,393 @@ function renderTafTimeline(tafRaw) {
             } else {
                 tafWindArrow.setLatLng(destPos);
                 tafWindArrow.setIcon(icon);
+            }
+        }
+
+        // ===== TAB 4: RAINVIEWER RADAR (50 NM + STEERING WIND ARROW) =====
+        let metarRvMap = null;
+        let metarRvLayer = null;
+        let metarRvInterval = null;
+        let metarRvOverlays = null;
+        let metarRvRing50 = null;
+        let metarRvWindArrow = null;
+
+        function getMetarRvStationCoords_(stnCode) {
+            const stn = stnCode || (document.getElementById('station-select') ? document.getElementById('station-select').value : 'VTMM');
+            if (typeof UW_COORDS !== 'undefined' && UW_COORDS[stn]) {
+                return { stn: stn, lat: UW_COORDS[stn].lat, lon: UW_COORDS[stn].lon };
+            }
+            return { stn: 'VTMM', lat: 15.0358, lon: 100.9125 };
+        }
+
+        function drawMetarRvRings_(lat, lon, stn) {
+            if (!metarRvMap || !metarRvOverlays) return;
+            metarRvOverlays.clearLayers();
+            const rings = [
+                { nm: 10, color: '#f39c12', dash: null, weight: 2, labelColor: '#facc15' },
+                { nm: 20, color: '#00cc66', dash: '6,5', weight: 2.2, labelColor: '#00ffcc' },
+                { nm: 50, color: 'rgba(255,255,255,0.75)', dash: '8,6', weight: 2, labelColor: '#ffffff' }
+            ];
+            rings.forEach(rg => {
+                const c = L.circle([lat, lon], {
+                    radius: rg.nm * 1852,
+                    color: rg.color,
+                    weight: rg.weight,
+                    dashArray: rg.dash,
+                    fill: false,
+                    interactive: false
+                }).addTo(metarRvOverlays);
+                if (rg.nm === 50) metarRvRing50 = c;
+
+                const lblPos = getDestinationLatLng(lat, lon, 0, rg.nm);
+                const lblIcon = L.divIcon({
+                    className: '',
+                    html: `<div style="transform:translate(-50%,-50%);background:rgba(0,0,0,0.72);color:${rg.labelColor};padding:1px 5px;border-radius:3px;font-family:'Consolas',monospace;font-size:11px;font-weight:bold;white-space:nowrap;">${rg.nm} NM</div>`,
+                    iconSize: [0, 0]
+                });
+                L.marker(lblPos, { icon: lblIcon, interactive: false }).addTo(metarRvOverlays);
+            });
+
+            L.circleMarker([lat, lon], {
+                radius: 5,
+                color: '#000000',
+                weight: 2,
+                fillColor: '#00ffcc',
+                fillOpacity: 1,
+                interactive: false
+            }).addTo(metarRvOverlays);
+
+            const stnIcon = L.divIcon({
+                className: '',
+                html: `<div style="transform:translate(10px,-50%);background:rgba(0,0,0,0.75);color:#00ffcc;padding:1px 6px;border-radius:3px;font-family:'Consolas',monospace;font-size:12px;font-weight:bold;white-space:nowrap;">${stn}</div>`,
+                iconSize: [0, 0]
+            });
+            L.marker([lat, lon], { icon: stnIcon, interactive: false }).addTo(metarRvOverlays);
+        }
+
+        function updateMetarRvWindArrow() {
+            if (!metarRvMap) return;
+            const loc = getMetarRvStationCoords_();
+            const wInfo = getSteeringWindInfo_({ lat: loc.lat, lon: loc.lon });
+            if (!wInfo) {
+                if (metarRvWindArrow) {
+                    metarRvMap.removeLayer(metarRvWindArrow);
+                    metarRvWindArrow = null;
+                }
+                return;
+            }
+            const destPos = getDestinationLatLng(loc.lat, loc.lon, wInfo.dir, 20);
+            const icon = buildWindArrowDivIcon_(wInfo.dir, wInfo.spd, wInfo.altLabel, wInfo.isRadarVector);
+            if (!metarRvWindArrow) {
+                metarRvWindArrow = L.marker(destPos, {
+                    icon: icon,
+                    zIndexOffset: 1000,
+                    interactive: false
+                }).addTo(metarRvMap);
+            } else {
+                metarRvWindArrow.setLatLng(destPos);
+                metarRvWindArrow.setIcon(icon);
+            }
+        }
+
+        async function updateMetarRvLayer() {
+            if (!metarRvMap) return;
+            const badge = document.getElementById('metar-rv-badge');
+            try {
+                const res = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+                const past = data && data.radar && Array.isArray(data.radar.past) ? data.radar.past : [];
+                if (!past.length || !data.host) throw new Error('No frames');
+                const latest = past[past.length - 1];
+                const tileUrl = `${data.host}${latest.path}/256/{z}/{x}/{y}/2/1_1.png`;
+
+                if (metarRvLayer) metarRvMap.removeLayer(metarRvLayer);
+                metarRvLayer = L.tileLayer(tileUrl, {
+                    opacity: 0.85,
+                    maxZoom: 20,
+                    maxNativeZoom: 7,
+                    zIndex: 400,
+                    crossOrigin: 'anonymous'
+                }).addTo(metarRvMap);
+
+                const bkkTime = new Intl.DateTimeFormat('en-GB', {
+                    timeZone: 'Asia/Bangkok',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: false
+                }).format(new Date(latest.time * 1000));
+                if (badge) badge.textContent = `📡 RAINVIEWER • ${bkkTime} L ↻`;
+            } catch (err) {
+                console.warn('METAR RainViewer Error:', err);
+                if (badge) badge.textContent = '📡 RAINVIEWER • RETRY ↻';
+            }
+        }
+
+        function updateMetarRvStation_(stnCode) {
+            if (!metarRvMap) return;
+            const loc = getMetarRvStationCoords_(stnCode);
+            drawMetarRvRings_(loc.lat, loc.lon, loc.stn);
+            if (metarRvRing50) {
+                metarRvMap.fitBounds(metarRvRing50.getBounds(), { padding: [14, 14], animate: false });
+            } else {
+                metarRvMap.setView([loc.lat, loc.lon], 9);
+            }
+            updateMetarRvWindArrow();
+        }
+
+        function initMetarRvMap() {
+            const loc = getMetarRvStationCoords_();
+            if (metarRvMap) {
+                requestAnimationFrame(() => {
+                    try {
+                        metarRvMap.invalidateSize({ pan: false });
+                        if (metarRvRing50) metarRvMap.fitBounds(metarRvRing50.getBounds(), { padding: [14, 14], animate: false });
+                        updateMetarRvWindArrow();
+                    } catch (e) {}
+                });
+                return;
+            }
+            metarRvMap = L.map('metar-rv-map', { zoomControl: false, preferCanvas: true, zoomSnap: 0.25 }).setView([loc.lat, loc.lon], 9);
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 18, maxNativeZoom: 17, crossOrigin: 'anonymous', attribution: ''
+            }).addTo(metarRvMap);
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 16, maxNativeZoom: 16, crossOrigin: 'anonymous', attribution: ''
+            }).addTo(metarRvMap);
+            metarRvOverlays = L.layerGroup().addTo(metarRvMap);
+            drawMetarRvRings_(loc.lat, loc.lon, loc.stn);
+            if (metarRvRing50) metarRvMap.fitBounds(metarRvRing50.getBounds(), { padding: [14, 14], animate: false });
+            updateMetarRvWindArrow();
+            updateMetarRvLayer();
+            if (metarRvInterval) clearInterval(metarRvInterval);
+            metarRvInterval = setInterval(updateMetarRvLayer, 5 * 60 * 1000);
+            setTimeout(() => {
+                if (metarRvMap) {
+                    metarRvMap.invalidateSize({ pan: false });
+                    if (metarRvRing50) metarRvMap.fitBounds(metarRvRing50.getBounds(), { padding: [14, 14], animate: false });
+                }
+            }, 250);
+        }
+
+        async function buildMetarRainViewerCaptureDataUrl_(stnCode) {
+            try {
+                await document.fonts.ready;
+                const loc = getMetarRvStationCoords_(stnCode);
+                const LAT = loc.lat, LON = loc.lon, STN = loc.stn;
+                const dpr = 1.5;
+                const W = Math.round(780 * dpr), H = Math.round(710 * dpr);
+                const cx = W / 2, cy = H / 2;
+                const zBase = 9;
+                const zRv = 7;
+                const rvScale = Math.pow(2, zBase - zRv); // 4x
+
+                const toWorldPx = (lat, lon, z) => {
+                    const s = 256 * Math.pow(2, z);
+                    const sy = Math.sin((lat * Math.PI) / 180);
+                    return {
+                        x: ((lon + 180) / 360) * s,
+                        y: (0.5 - Math.log((1 + sy) / (1 - sy)) / (4 * Math.PI)) * s
+                    };
+                };
+
+                const loadImg = (url) => new Promise((resolve) => {
+                    const img = new Image();
+                    img.crossOrigin = 'anonymous';
+                    const timer = setTimeout(() => resolve(null), 10000);
+                    img.onload = () => { clearTimeout(timer); resolve(img); };
+                    img.onerror = () => { clearTimeout(timer); resolve(null); };
+                    img.src = url;
+                });
+
+                const metaRes = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+                if (!metaRes.ok) throw new Error('RainViewer API HTTP ' + metaRes.status);
+                const meta = await metaRes.json();
+                const past = (meta && meta.radar && Array.isArray(meta.radar.past)) ? meta.radar.past : [];
+                if (!past.length || !meta.host) throw new Error('No RainViewer frames');
+                const latest = past[past.length - 1];
+
+                const cv = document.createElement('canvas');
+                cv.width = W;
+                cv.height = H;
+                const ctx = cv.getContext('2d');
+                ctx.fillStyle = '#0b131e';
+                ctx.fillRect(0, 0, W, H);
+
+                // 1) พื้นหลังดาวเทียม + ชื่อจังหวัด (Esri z=9)
+                const c9 = toWorldPx(LAT, LON, zBase);
+                const ox9 = c9.x - cx / dpr, oy9 = c9.y - cy / dpr;
+                const tx0 = Math.floor(ox9 / 256), tx1 = Math.floor((ox9 + W / dpr) / 256);
+                const ty0 = Math.floor(oy9 / 256), ty1 = Math.floor((oy9 + H / dpr) / 256);
+                const baseTilePx = 256 * dpr;
+
+                const satJobs = [], refJobs = [];
+                for (let tx = tx0; tx <= tx1; tx++) {
+                    for (let ty = ty0; ty <= ty1; ty++) {
+                        const dx = (tx * 256 - ox9) * dpr;
+                        const dy = (ty * 256 - oy9) * dpr;
+                        satJobs.push(loadImg(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zBase}/${ty}/${tx}`).then(im => ({ im, dx, dy })));
+                        refJobs.push(loadImg(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/${zBase}/${ty}/${tx}`).then(im => ({ im, dx, dy })));
+                    }
+                }
+                (await Promise.all(satJobs)).forEach(t => { if (t.im) ctx.drawImage(t.im, t.dx, t.dy, baseTilePx, baseTilePx); });
+                ctx.fillStyle = 'rgba(5, 12, 22, 0.25)';
+                ctx.fillRect(0, 0, W, H);
+                (await Promise.all(refJobs)).forEach(t => { if (t.im) ctx.drawImage(t.im, t.dx, t.dy, baseTilePx, baseTilePx); });
+
+                // 2) ภาพกลุ่มฝน RainViewer (z=7 ขยายเข้าสเกลเดียวกับ z=9)
+                const c7 = toWorldPx(LAT, LON, zRv);
+                const scale7 = rvScale * dpr;
+                const ox7 = c7.x - cx / scale7, oy7 = c7.y - cy / scale7;
+                const rx0 = Math.floor(ox7 / 256), rx1 = Math.floor((ox7 + W / scale7) / 256);
+                const ry0 = Math.floor(oy7 / 256), ry1 = Math.floor((oy7 + H / scale7) / 256);
+                const rvTilePx = 256 * scale7;
+
+                const rvJobs = [];
+                for (let tx = rx0; tx <= rx1; tx++) {
+                    for (let ty = ry0; ty <= ry1; ty++) {
+                        const dx = (tx * 256 - ox7) * scale7;
+                        const dy = (ty * 256 - oy7) * scale7;
+                        rvJobs.push(loadImg(`${meta.host}${latest.path}/256/${zRv}/${tx}/${ty}/2/1_1.png`).then(im => ({ im, dx, dy })));
+                    }
+                }
+                ctx.save();
+                ctx.globalAlpha = 0.85;
+                (await Promise.all(rvJobs)).forEach(t => { if (t.im) ctx.drawImage(t.im, t.dx, t.dy, rvTilePx, rvTilePx); });
+                ctx.restore();
+
+                // 3) วงแหวนระยะ 10 / 20 / 50 NM
+                const mpp9 = 156543.03392 * Math.cos((LAT * Math.PI) / 180) / Math.pow(2, zBase);
+                const pxPerNm = (1852 / mpp9) * dpr;
+                const wInfo = getSteeringWindInfo_({ lat: LAT, lon: LON });
+                const arrowNearNorth = Boolean(wInfo && (wInfo.dir <= 28 || wInfo.dir >= 332));
+
+                const rings = [
+                    { nm: 10, color: '#f39c12', dash: [], width: 3, lblColor: '#facc15', inside: false },
+                    { nm: 20, color: '#00cc66', dash: [9, 7], width: 3.4, lblColor: '#00ffcc', inside: false },
+                    { nm: 50, color: 'rgba(255, 255, 255, 0.78)', dash: [12, 9], width: 3, lblColor: '#ffffff', inside: true }
+                ];
+
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.font = "bold 22px 'Consolas', sans-serif";
+                rings.forEach(rg => {
+                    const r = rg.nm * pxPerNm;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.setLineDash(rg.dash);
+                    ctx.strokeStyle = rg.color;
+                    ctx.lineWidth = rg.width;
+                    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    const putBottom = (rg.nm === 20 && arrowNearNorth);
+                    const lblY = putBottom ? (cy + r + 18) : (rg.inside ? (cy - r + 22) : (cy - r - 18));
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.74)';
+                    ctx.fillRect(cx - 44, lblY - 14, 88, 28);
+                    ctx.fillStyle = rg.lblColor;
+                    ctx.fillText(`${rg.nm} NM`, cx, lblY);
+                });
+
+                // จุดศูนย์กลางสถานี (VTMM)
+                ctx.beginPath();
+                ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+                ctx.fillStyle = '#00ffcc';
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#000000';
+                ctx.stroke();
+
+                ctx.font = "bold 22px 'Consolas', sans-serif";
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.76)';
+                ctx.fillRect(cx + 14, cy - 16, 76, 32);
+                ctx.fillStyle = '#00ffcc';
+                ctx.fillText(STN, cx + 22, cy);
+
+                // 4) ลูกศรทิศทางการเคลื่อนที่ของกลุ่มฝน (เหมือนหน้า TAF บนวงแหวน 20 NM)
+                if (wInfo) {
+                    const rad = (wInfo.dir * Math.PI) / 180;
+                    const r20 = 20 * pxPerNm;
+                    const ax = cx + Math.sin(rad) * r20;
+                    const ay = cy - Math.cos(rad) * r20;
+
+                    ctx.save();
+                    ctx.translate(ax, ay);
+                    ctx.rotate(rad);
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+
+                    const drawArrowPath = () => {
+                        ctx.beginPath();
+                        ctx.moveTo(0, -24);
+                        ctx.lineTo(0, 24);
+                        ctx.moveTo(-16, 8);
+                        ctx.lineTo(0, 24);
+                        ctx.lineTo(16, 8);
+                    };
+                    ctx.strokeStyle = '#000000';
+                    ctx.lineWidth = 14;
+                    drawArrowPath();
+                    ctx.stroke();
+
+                    ctx.strokeStyle = '#ffd166';
+                    ctx.lineWidth = 7;
+                    drawArrowPath();
+                    ctx.stroke();
+                    ctx.restore();
+
+                    // ป้ายความเร็วและระดับลมเยื้องออกไปด้านหางลูกศร (นอกวง 20 NM)
+                    const lx = ax + Math.sin(rad) * 62;
+                    const ly = ay - Math.cos(rad) * 62;
+                    ctx.save();
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.lineJoin = 'round';
+                    ctx.strokeStyle = '#000000';
+
+                    ctx.font = "bold 26px 'Consolas', sans-serif";
+                    ctx.lineWidth = 7;
+                    ctx.strokeText(`${wInfo.spd} KT`, lx, ly - 13);
+                    ctx.fillStyle = '#ffd166';
+                    ctx.fillText(`${wInfo.spd} KT`, lx, ly - 13);
+
+                    ctx.font = "bold 21px 'Consolas', sans-serif";
+                    ctx.lineWidth = 6;
+                    ctx.strokeText(wInfo.altLabel, lx, ly + 15);
+                    ctx.fillStyle = '#00ffcc';
+                    ctx.fillText(wInfo.altLabel, lx, ly + 15);
+                    ctx.restore();
+                }
+
+                // 5) ป้ายเวลาเรดาร์มุมซ้ายล่าง (ไม่แสดงคำว่า BACKUP)
+                const bkkTime = new Intl.DateTimeFormat('en-GB', {
+                    timeZone: 'Asia/Bangkok',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: false
+                }).format(new Date(latest.time * 1000));
+
+                const labelText = `📡 RAINVIEWER • ${bkkTime} L (50 NM)`;
+                ctx.font = "bold 24px 'Consolas', 'IBM Plex Sans Thai', sans-serif";
+                const textW = ctx.measureText(labelText).width;
+                const bx = 22, by = H - 70, bw = textW + 32, bh = 48;
+                ctx.fillStyle = 'rgba(11, 19, 30, 0.88)';
+                ctx.fillRect(bx, by, bw, bh);
+                ctx.strokeStyle = '#00ffcc';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(bx, by, bw, bh);
+                ctx.fillStyle = '#00ffcc';
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(labelText, bx + 16, by + bh / 2);
+
+                return { success: true, data: cv.toDataURL('image/png') };
+            } catch (err) {
+                console.warn('RAINVIEWER_CAPTURE_FAIL', err);
+                return { success: false, error: err.message };
             }
         }
 
@@ -3055,6 +3545,7 @@ function renderTafTimeline(tafRaw) {
                   tafMap.setView([_t.lat, _t.lon], 9); tafMarker.setLatLng([_t.lat, _t.lon]);
                   if(tafRadiusCircle) tafRadiusCircle.setLatLng([_t.lat, _t.lon]);
                 }
+                if (typeof updateMetarRvStation_ === 'function') updateMetarRvStation_(stn);
                 clearTafLocationStatus();
                 
                 if (currentWxMode === 'TAF') {
@@ -4783,17 +5274,27 @@ async function generateBriefingImage() {
     console.log('CAP_SCALE=', _scale, 'CAP_W=', CAP_W, 'CAP_H=', CAP_H);
     uwBriefMode(true);
     
-    // เตรียมภาพเรดาร์ให้พร้อมใช้งานก่อนแคปเจอร์ (แก้ปัญหาจังหวะเวลาที่ html2canvas โหลดภาพไม่ทัน)
-    const radarSelectForCapture = document.getElementById('radar-select');
-    const selectedRadarUrlForCapture = radarSelectForCapture ? radarSelectForCapture.value : '';
-    let radarStaticUrlForCapture = "https://weather.tmd.go.th/kkw/kkw240_HQ_latest.jpg";
-    if (selectedRadarUrlForCapture.includes('kkw480')) radarStaticUrlForCapture = "https://weather.tmd.go.th/kkw/kkw480_HQ_latest.jpg";
-    else if (selectedRadarUrlForCapture.includes('chn240')) radarStaticUrlForCapture = "https://weather.tmd.go.th/chn/chn240_latest.jpg";
-    else if (selectedRadarUrlForCapture.includes('phb240')) radarStaticUrlForCapture = "https://weather.tmd.go.th/phb/phb240_latest.jpg";
-    else if (selectedRadarUrlForCapture.includes('tklLoop')) radarStaticUrlForCapture = "https://weather.tmd.go.th/tkl/tkl240_latest.jpg";
+    const isTabRadarActive = Boolean(document.getElementById('tab-radar') && document.getElementById('tab-radar').classList.contains('active'));
+    const isTabRainViewerActive = Boolean(document.getElementById('tab-rainviewer') && document.getElementById('tab-rainviewer').classList.contains('active'));
 
-    const radarProxiedUrlForCapture = "https://chandy-radar-proxy.chandy-score.workers.dev/?url=" + encodeURIComponent(radarStaticUrlForCapture) + "&t=" + Date.now();
-    const radarFetchResult = await fetchRadarAsDataUrl(radarProxiedUrlForCapture);
+    // เตรียมภาพเรดาร์เฉพาะแท็บที่เปิดใช้งานอยู่จริง (ลดเวลาและไม่ยิง TMD Proxy เมื่ออยู่แท็บอื่น)
+    let radarFetchResult = { success: false, error: 'Skipped' };
+    let rvCaptureResult = { success: false, error: 'Skipped' };
+
+    if (!isTafMode && isTabRainViewerActive) {
+      rvCaptureResult = await buildMetarRainViewerCaptureDataUrl_(stationSelect ? stationSelect.value : 'VTMM');
+    } else if (!isTafMode && isTabRadarActive) {
+      const radarSelectForCapture = document.getElementById('radar-select');
+      const selectedRadarUrlForCapture = radarSelectForCapture ? radarSelectForCapture.value : '';
+      let radarStaticUrlForCapture = "https://weather.tmd.go.th/kkw/kkw240_HQ_latest.jpg";
+      if (selectedRadarUrlForCapture.includes('kkw480')) radarStaticUrlForCapture = "https://weather.tmd.go.th/kkw/kkw480_HQ_latest.jpg";
+      else if (selectedRadarUrlForCapture.includes('chn240')) radarStaticUrlForCapture = "https://weather.tmd.go.th/chn/chn240_latest.jpg";
+      else if (selectedRadarUrlForCapture.includes('phb240')) radarStaticUrlForCapture = "https://weather.tmd.go.th/phb/phb240_latest.jpg";
+      else if (selectedRadarUrlForCapture.includes('tklLoop')) radarStaticUrlForCapture = "https://weather.tmd.go.th/tkl/tkl240_latest.jpg";
+
+      const radarProxiedUrlForCapture = "https://chandy-radar-proxy.chandy-score.workers.dev/?url=" + encodeURIComponent(radarStaticUrlForCapture) + "&t=" + Date.now();
+      radarFetchResult = await fetchRadarAsDataUrl(radarProxiedUrlForCapture);
+    }
 
     // ดึงค่าตำแหน่ง Top, Left ล่าสุดจากหน้าจอหลัก เพื่อนำไปใช้ครอปรูปภาพ (โฟกัสพื้นที่ลพบุรี)
     const liveRadarDraggable = document.getElementById('radar-draggable');
@@ -4941,25 +5442,31 @@ async function generateBriefingImage() {
               .main-logo { height: 95px !important; min-height: 95px !important; }
               .station-title { font-size: 40px !important; }
               .chdy-icon { display: none !important; }
-              .conditions-panel .panel-title { font-size: 28px !important; padding: 0 10px !important; }
               .clock-box { font-size: 26px !important; padding: 6px 15px !important; }
               .clock-box div:first-child { font-size: 14px !important; }
               .raw-metar-box { font-size: 32px !important; padding: 15px 25px !important; }
-              .panel-title { font-size: 40px !important; padding: 0 20px !important; top: 10px !important; }
-              .conditions-panel { flex: 0.95 1 0% !important; justify-content: space-evenly !important; gap: 0 !important; padding-top: 60px !important; padding-left: 20px !important; padding-right: 16px !important; }
-              .wind-panel { flex: 1.0 !important; }
-              .radar-panel { flex: 1.25 !important; }
-              .data-row { padding-bottom: 5px !important; border-bottom: 2px dashed rgba(42, 63, 95, 0.5) !important; align-items: center !important; }
-              .panel-title { white-space: nowrap !important; }
-              .data-label { font-size: 32px !important; min-width: 96px !important; width: 96px !important; margin-right: 10px !important; margin-top: 0 !important; }
-              .data-value { font-size: 42px !important; margin-top: 0 !important; }
-              .data-weather-desc { font-size: 26px !important; margin-top: 4px !important; }
-              .qnh-value { font-size: 50px !important; }
-              .wind-dir-text { font-size: 48px !important; }
-              .wind-speed-val { font-size: 120px !important; }
-              .wind-unit { font-size: 26px !important; }
-              .dir-mark { font-size: 36px !important; }
-              .compass-circle { width: 480px !important; height: 480px !important; border-width: 10px !important; margin-top: 25px !important; }
+              .panel-title { font-size: 34px !important; padding: 0 16px !important; top: 10px !important; white-space: nowrap !important; }
+              #panel-box-2 .panel-title { font-size: 28px !important; padding: 0 10px !important; }
+              .conditions-panel { flex: 0.98 1 0% !important; padding: 64px 18px 18px 18px !important; }
+              .wind-panel { flex: 1.0 1 0% !important; justify-content: space-evenly !important; padding: 64px 18px 16px 22px !important; }
+              .radar-panel { flex: 1.27 1 0% !important; }
+              .metar-wind-qnh-wrap { gap: 14px !important; justify-content: space-evenly !important; }
+              .compass-circle { width: 340px !important; height: 340px !important; border-width: 8px !important; margin-top: 8px !important; }
+              .wind-dir-text { font-size: 40px !important; }
+              .wind-speed-val { font-size: 96px !important; }
+              .wind-unit { font-size: 22px !important; }
+              .dir-mark { font-size: 30px !important; }
+              .gust-alert { font-size: 32px !important; animation: none !important; }
+              .wind-var-alert { font-size: 26px !important; padding: 4px 12px !important; }
+              .qnh-box { width: 96% !important; padding: 12px 20px !important; }
+              .qnh-box-label { font-size: 34px !important; }
+              .qnh-value { font-size: 52px !important; }
+              .caution-box { width: 96% !important; font-size: 24px !important; padding: 10px 14px !important; animation: none !important; }
+              .data-row { padding-bottom: 6px !important; border-bottom: 2px dashed rgba(42, 63, 95, 0.5) !important; align-items: center !important; }
+              .data-label { font-size: 32px !important; min-width: 105px !important; width: 105px !important; margin-right: 12px !important; margin-top: 0 !important; }
+              .tmp-dp-label { width: auto !important; min-width: auto !important; margin-right: 18px !important; }
+              .data-value { font-size: 40px !important; margin-top: 0 !important; }
+              .wx-value.has-wx { font-size: 32px !important; }
               #mission-viewport, #mission-content, #mission-notam-text {
                   height: auto !important;
                   min-height: max-content !important;
@@ -5018,14 +5525,24 @@ async function generateBriefingImage() {
           if (!isTafMode) {
             const radarPanel = doc.querySelector('.radar-panel');
             if (radarPanel) {
-              doc.querySelectorAll('.panel-tab').forEach(t => { t.style.fontSize = '20px'; t.style.padding = '6px 15px'; });
+              doc.querySelectorAll('.panel-tab').forEach(t => { t.style.fontSize = '16px'; t.style.padding = '5px 10px'; });
               doc.querySelectorAll('.radar-dropdown').forEach(d => d.style.display = 'none');
               const isWindy = doc.getElementById('tab-windy').classList.contains('active');
+              const isRainViewer = doc.getElementById('tab-rainviewer') && doc.getElementById('tab-rainviewer').classList.contains('active');
               const radarViewport = doc.querySelector('#radar-viewport');
               const windyViewport = doc.querySelector('#windy-viewport');
+              const rvViewport = doc.querySelector('#rainviewer-viewport');
               if (isWindy && windyViewport) {
                 windyViewport.innerHTML = '<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%; height:100%; background:#0b131e; color:#00ffcc; font-size:45px; font-weight:bold; text-align:center; border:4px dashed #00ffcc; border-radius:10px; box-sizing:border-box;">WINDY MAP<br><span style="font-size:30px; color:#a0aec0; margin-top:15px;">(INTERACTIVE VIEW ONLY)</span></div>';
-              } else if (radarViewport) {
+              } else if (isRainViewer && rvViewport) {
+                if (rvCaptureResult && rvCaptureResult.success) {
+                  rvViewport.style.position = 'relative';
+                  rvViewport.style.overflow = 'hidden';
+                  rvViewport.innerHTML = `<img src="${rvCaptureResult.data}" style="width:100%; height:100%; object-fit:cover; display:block;">`;
+                } else {
+                  rvViewport.innerHTML = `<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%; height:100%; background:#0b131e; color:#ff6b6b; font-size:24px; text-align:center; border-radius: 10px;"><span style="font-size: 40px; margin-bottom: 10px;">⚠️</span><span>RAINVIEWER FAILED</span><span style="font-size: 16px; color: #a0aec0; margin-top: 5px;">ERR: ${(rvCaptureResult && rvCaptureResult.error) || 'Unknown'}</span></div>`;
+                }
+              } else if (radarViewport && isTabRadarActive) {
                 if (radarFetchResult.success) {
                   radarViewport.style.position = 'relative';
                   radarViewport.style.overflow = 'hidden';
@@ -5536,14 +6053,17 @@ function uwRender(){
             document.getElementById('tab-windy').classList.remove('active');
             const tabMission = document.getElementById('tab-mission');
             if(tabMission) tabMission.classList.remove('active');
+            const tabRainViewer = document.getElementById('tab-rainviewer');
+            if(tabRainViewer) tabRainViewer.classList.remove('active');
 
             document.getElementById('radar-select').classList.add('hide');
             document.getElementById('uwLevel').classList.add('hide');
             document.getElementById('radar-viewport').classList.add('hide');
             document.getElementById('windy-viewport').classList.add('hide');
-            
             const missionViewport = document.getElementById('mission-viewport');
             if(missionViewport) missionViewport.classList.add('hide');
+            const rvViewport = document.getElementById('rainviewer-viewport');
+            if(rvViewport) rvViewport.classList.add('hide');
 
             if (tabName === 'radar') {
                 document.getElementById('tab-radar').classList.add('active');
@@ -5554,6 +6074,10 @@ function uwRender(){
                 document.getElementById('uwLevel').classList.remove('hide');
                 document.getElementById('windy-viewport').classList.remove('hide');
                 uwUpdateMap();
+            } else if (tabName === 'rainviewer') {
+                if(tabRainViewer) tabRainViewer.classList.add('active');
+                if(rvViewport) rvViewport.classList.remove('hide');
+                setTimeout(() => initMetarRvMap(), 60);
             } else if (tabName === 'mission') {
                 if(tabMission) tabMission.classList.add('active');
                 if(missionViewport) missionViewport.classList.remove('hide');
@@ -5658,12 +6182,14 @@ function uwUpdateMap(){
   const sel= document.getElementById('uwLevel');
   if(!fr || !sel){
     if(typeof updateTafWindArrow === 'function') updateTafWindArrow();
+    if(typeof updateMetarRvWindArrow === 'function') updateMetarRvWindArrow();
     return;
   }
   const st = UW_COORDS[uwState.icao];
   if(!st){
     fr.src = 'about:blank';
     if(typeof updateTafWindArrow === 'function') updateTafWindArrow();
+    if(typeof updateMetarRvWindArrow === 'function') updateMetarRvWindArrow();
     return;
   }
   const lvl = sel.value;
@@ -5681,6 +6207,7 @@ function uwUpdateMap(){
          + '&detail=true&marker=true&calendar='+cal+'&message=true'
          + '&uwts='+Date.now();
   if(typeof updateTafWindArrow === 'function') updateTafWindArrow();
+  if(typeof updateMetarRvWindArrow === 'function') updateMetarRvWindArrow();
 }
 
 function uwFloorFt(){
@@ -7048,6 +7575,7 @@ function renderPillarDash(res){
 
 function paint(res){
   if(typeof updateTafWindArrow === 'function') updateTafWindArrow();
+  if(typeof updateMetarRvWindArrow === 'function') updateMetarRvWindArrow();
   var b=$('ai-alert-banner'); if(!b) return;
   if(obs) obs.disconnect();
   b.style.removeProperty('background');
